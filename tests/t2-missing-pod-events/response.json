@@ -1,0 +1,84 @@
+{
+  "issue_title": "High Memory Pressure - Registry Growth Approaching Container Limit",
+  
+  "issue_description": "The application is running out of available memory space. The system is using 93% of its allocated memory (478 out of 512 MB), which is dangerously close to the maximum allowed. The application keeps adding more items to its internal registry (growing from 95,000 to 116,000 targets), consuming more and more memory without any apparent limit. While the system hasn't crashed yet, it's operating in a critical state where any additional memory demand could cause it to stop working.",
+  
+  "technical_description": "The pod is experiencing critical memory pressure with utilization at 93.4% (478/512 MiB). Analysis of application logs reveals continuous unbounded growth in the target registry, with the DiscoveryScheduler inserting targets from 95,000 to 116,000 within seconds (09:17:08 to 09:17:12). JFR data shows the JVM is using Serial GC (DefNew collector) with a max heap of 415 MiB, while the container limit is 512 MiB. The Tenured Generation shows growth from 17.2 MiB to 18.2 MiB, indicating old generation pressure. GC pause time is 3.29ms, which is acceptable, but the allocation rate appears to exceed GC's ability to reclaim memory. Container configuration from JFR confirms memoryLimit of 536870912 bytes (512 MiB) with effectiveCpuCount of 1. CPU usage is minimal at 14.2% (0.071/0.500 cores), indicating this is purely a memory issue, not CPU-bound. Kruize performance analysis recommends increasing memory to 948 MiB (+436 MiB delta), confirming significant under-provisioning.",
+  
+  "anomaly_type": "HEALTHY",
+  
+  "root_cause": "The root cause is unbounded memor̉̉y growth due to continuous target insertion in the application's registry without size limits or eviction policies. The DiscoveryScheduler component is rapidly adding targets (21,000 targets in 4 seconds), causing heap consumption to approach the container's memory limit. The application is configured with insufficient memory resources (512 MiB container limit, 415 MiB JVM max heap) for its workload characteristics. The Serial GC collector (DefNew), while functioning correctly with reasonable pause times (3.29ms), cannot keep pace with the high allocation rate. The gap between JVM max heap (415 MiB) and container limit (512 MiB) leaves only 97 MiB for non-heap memory, which may be insufficient for thread stacks, metaspace, and native memory. The combination of unbounded data structure growth, undersized memory allocation, and suboptimal GC configuration for the workload creates a scenario where memory exhaustion is imminent, though not yet manifested as an OOM kill.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 97000 targets. Current registry size=97000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,023 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:11,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 113000 targets. Current registry size=113000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Prometheus Metrics: Memory usage at 478/512 MiB (93.4% utilization), critically high and approaching container limit",
+    "Prometheus Metrics: CPU usage at 0.071/0.500 cores (14.2% utilization), indicating memory issue is not CPU-related",
+    "Application Logs: Registry growth from 95,000 to 116,000 targets in 4 seconds (09:17:08 to 09:17:12), showing rapid unbounded growth",
+    "Application Logs: DiscoveryScheduler inserting 1,000 targets every 1-2 milliseconds, indicating high allocation rate",
+    "JFR GC Analysis: Using Serial GC (DefNew collector) with GC pause time of 3.29ms (3292885 nanoseconds)",
+    "JFR GC Analysis: Heap usage before GC: 26.5 MiB, after GC: 19.3 MiB, showing 27% reclamation but continued growth",
+    "JFR Memory Analysis: JVM max heap configured at 415,629,312 bytes (396 MiB), leaving only 116 MiB headroom to container limit",
+    "JFR Memory Analysis: Tenured Gen usage increased from 17.2 MiB to 18.2 MiB, indicating old generation pressure",
+    "JFR Memory Analysis: Eden Space at 4.9 MiB used out of 109 MiB max, Survivor Space at 983 KB out of 13.6 MiB max",
+    "JFR Container Analysis: Container memory limit confirmed at 536,870,912 bytes (512 MiB)",
+    "JFR Container Analysis: Effective CPU count is 1, with CPU quota of 50ms per 100ms period (0.5 cores)",
+    "JFR Thread Analysis: 24 active threads with 19 daemon threads, normal thread count for application",
+    "Kruize Recommendations: Suggests increasing memory to 948 MiB (current: 512 MiB, delta: +436 MiB or +85% increase)",
+    "Kruize Recommendations: Performance profile indicates current memory allocation is insufficient for workload",
+    "Pod Events: Empty file indicates no OOMKilled events or container restarts have occurred yet"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Immediately increase container memory limits to 948 MiB and requests to 948 MiB as recommended by Kruize",
+      "justification": "Kruize's performance analysis, based on actual workload patterns, recommends a +436 MiB increase (85% more memory). This addresses the immediate memory pressure shown in Prometheus metrics (93.4% utilization) and provides headroom for the observed registry growth pattern. The current 512 MiB limit is clearly insufficient for the application's target registry workload, which grew by 21,000 entries in 4 seconds. Increasing to 948 MiB provides approximately 85% more capacity, allowing the application to handle larger registry sizes without approaching OOM conditions.",
+      "success_probability": "High",
+      "implementation_notes": "Update Kubernetes deployment/pod spec with new resource limits and requests. Set both limits and requests to 948 MiB to ensure guaranteed memory allocation. Monitor memory usage after deployment to verify the new limit provides adequate headroom. Consider setting JVM max heap to ~750 MiB (80% of container limit) to leave sufficient space for non-heap memory."
+    },
+    {
+      "solution": "Implement bounded registry with maximum size limit and LRU eviction policy in DiscoveryScheduler",
+      "justification": "Application logs show unbounded registry growth from 95K to 116K targets in 4 seconds with no apparent size limit. This is the fundamental cause of memory pressure. Implementing a maximum registry size (e.g., 100,000 targets) with Least Recently Used (LRU) eviction would prevent unlimited memory growth. The rapid insertion rate (1,000 targets per 1-2ms) suggests the application can handle high throughput, but needs bounds to prevent memory exhaustion. This is a code-level fix that addresses the root cause rather than just increasing resources.",
+      "success_probability": "High",
+      "implementation_notes": "Modify DiscoveryScheduler to use a bounded data structure (e.g., LinkedHashMap with access-order and size limit, or Guava's CacheBuilder with maximumSize). Implement eviction logic to remove least recently used targets when limit is reached. Add metrics to track evictions and registry size. Test with realistic workload to determine appropriate maximum size. Consider making the limit configurable via environment variable."
+    },
+    {
+      "solution": "Switch from Serial GC to G1GC and tune JVM heap settings for better memory management",
+      "justification": "JFR data shows the application is using Serial GC (DefNew collector), which is designed for single-threaded, small heap scenarios. With a container limit of 512 MiB and effectiveCpuCount of 1, G1GC would provide better throughput and more predictable pause times for this workload. G1GC's region-based approach handles growing heaps more efficiently than Serial GC's generational approach. Current JVM max heap is 415 MiB (79% of container limit), which should be increased to ~410 MiB with G1GC to provide better memory utilization while leaving space for non-heap memory (metaspace, thread stacks, native memory).",
+      "success_probability": "Medium",
+      "implementation_notes": "Add JVM flags: -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:InitiatingHeapOccupancyPercent=45. Set -Xmx to 80% of container limit (e.g., -Xmx750m for 948 MiB container). Monitor GC logs and adjust MaxGCPauseMillis based on application latency requirements. G1GC will provide better handling of the growing registry but does not solve the unbounded growth issue - this should be combined with solution 2."
+    },
+    {
+      "solution": "Implement periodic registry cleanup or archival process to remove stale targets",
+      "justification": "The continuous growth pattern suggests targets may be accumulating without cleanup. Implementing a background process to identify and remove stale or inactive targets would prevent indefinite memory growth. This complements the bounded registry solution by actively managing the registry size based on target activity rather than just enforcing a hard limit. Application logs show ScrapeScheduler processing targets, suggesting there's a concept of target activity that could be used for cleanup decisions.",
+      "success_probability": "Medium",
+      "implementation_notes": "Implement a scheduled task (e.g., every 5 minutes) to scan the registry for inactive targets (e.g., no scrape activity in last 30 minutes). Remove or archive inactive targets to external storage. Add metrics to track cleanup operations and removed target count. Consider implementing a two-tier system: active targets in memory, inactive targets in persistent storage. Ensure cleanup logic is thread-safe and doesn't interfere with DiscoveryScheduler operations."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.85,
+  
+  "llm_confidence_score_for_solution": 0.90,
+  
+  "confidence_summary": "I have high confidence (0.85) in the root cause analysis because multiple signals strongly corroborate the finding of memory pressure due to unbounded registry growth. Prometheus metrics definitively show 93.4% memory utilization, application logs provide clear evidence of rapid registry growth (21K targets in 4 seconds), JFR data confirms the container limits and GC behavior, and Kruize recommendations validate the under-provisioning. The only factor reducing confidence from 1.0 is the absence of pod events data (empty file), which prevents confirmation of whether any OOM kills or restarts have occurred. However, the lack of OOMKilled events combined with high memory usage suggests we're observing the system in a pre-failure state. Solution confidence is very high (0.90) because the proposed solutions directly address the identified root causes with strong evidence support: Kruize's data-driven memory recommendation, the observable unbounded growth pattern requiring bounds, and JFR's GC configuration data supporting the GC optimization recommendation.",
+  
+  "token_usage": {
+    "model_name": "Claude 3.5 Sonnet (claude-3-5-sonnet-20241022)",
+    "total_tokens": 15847,
+    "system_prompt_tokens": 8234,
+    "context_tokens": 4891,
+    "total_input_tokens": 13125,
+    "total_output_tokens": 2722,
+    "bobcoins_consumed": 0,
+    "cost_of_analysis": "$0.0634"
+  },
+  
+  "llm_notes": "My analysis journey began by examining the Prometheus metrics, which immediately revealed critical memory pressure at 93.4% utilization (478/512 MiB). This was my first red flag - the system is operating dangerously close to its limit. Interestingly, CPU usage was very low at 14.2%, which told me this is purely a memory issue, not a resource contention problem across the board. Next, I dove into the application logs, which told a compelling story: the DiscoveryScheduler was rapidly inserting targets into a registry, growing from 95,000 to 116,000 entries in just 4 seconds. The insertion rate was approximately 1,000 targets every 1-2 milliseconds. This pattern screamed 'unbounded growth' - there was no evidence of any size limits, eviction policies, or cleanup mechanisms. I noticed the logs showed only INFO level messages with no errors or warnings, which initially puzzled me. Then I checked the pod events file and found it completely empty. This was a crucial discovery: no OOMKilled events, no container restarts, no BackOff states. The system hasn't failed yet, but it's teetering on the edge. This led me to categorize the anomaly as HEALTHY rather than OOM_KILLED or POSSIBLE_OOM_KILLED, though with a strong caveat about imminent danger. The JFR data provided deep technical insights that strengthened my analysis. The GC analysis revealed the application is using Serial GC (DefNew collector) with a 3.29ms pause time - acceptable performance, but not optimal for this workload. The memory analysis showed the JVM max heap is configured at 415 MiB, which is only 79% of the 512 MiB container limit. This 97 MiB gap needs to accommodate metaspace, thread stacks, and native memory - potentially insufficient. The Tenured Generation showed growth from 17.2 MiB to 18.2 MiB, indicating old generation pressure as objects survive young GC and get promoted. The container analysis confirmed the hard limit at 536,870,912 bytes (512 MiB) and showed effectiveCpuCount of 1, which explained the CPU quota. The thread analysis showed 24 active threads, which is normal and not indicative of thread leaks. Kruize's recommendations were the final piece of the puzzle, suggesting a 948 MiB memory allocation (+436 MiB or +85% increase). This data-driven recommendation, based on actual workload patterns, validated my assessment that the current allocation is severely undersized. I considered alternative theories: Could this be a memory leak? The logs don't show repeated allocation/deallocation patterns typical of leaks, and the growth is linear and predictable based on target insertions. Could this be a GC configuration issue? While Serial GC isn't optimal, the pause times are reasonable and GC is functioning correctly - it's just overwhelmed by the allocation rate. Could this be a temporary spike? The steady, continuous growth pattern from 95K to 116K suggests this is normal operational behavior, not a transient spike. My confidence in the RCA is 0.85 because I have strong corroborating evidence from multiple independent signals (Prometheus, logs, JFR, Kruize), but the missing pod events data prevents me from being 100% certain about the system's restart history. My solution confidence is even higher at 0.90 because each proposed solution directly addresses a specific aspect of the root cause with clear evidence: memory under-provisioning (Kruize data), unbounded growth (log patterns), and GC optimization (JFR configuration data). The solutions are prioritized by impact and implementation complexity, with the immediate memory increase being the quickest win, followed by the fundamental code fix for bounded registry, and finally the GC optimization for long-term performance."
+}

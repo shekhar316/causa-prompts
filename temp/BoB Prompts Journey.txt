@@ -1,0 +1,142 @@
+============================================================================================
+Take 1: 
+
+Generate prompt for bob shell or bob ide to do a root cause analysis
+
+Project Context: 
+- We have setup prometheus alerts in such a way that if memory usage is more than 75% for any pod, we will start debbugging the issues. 
+- For debugging, step 1 is, we are collecting metrics from different datasources such as prometheus, application logs, kubernetes events and cryostat JFR. 
+- After collecting these signals, at ANAMOLY DETECTION STAGE we want to analyze these signals, to check if something is wrong for the pod, look for signals such as pod restarts, pod restart reason, memory pressure and try to categorize the anamoly in one of the following - OOM_KILLED, POSSIBLE_GC_CAUSE, POSSIBLE_OOM_KILLED whichever is most suitable or HEALTHY
+- If the pod is healthy, we will not do any further debugging.
+- If the pod is not healthy, at MEMORY ANALYSIS PHASE, if memory issue is detected or possible GC pause is detected, we will start debugging specific to GC Pause related signals. for other's like OOM_KILLED we will skip this and go to RCA Stage.
+- At ROOT CAUSE ANALYSIS stage, we will send all collected data and detected anamoly, and try to come up with Issue Description, Title, Root Cause, Related Application Logs, Supporting Evidences and Possible Solutions. 
+
+Context: 
+
+  - currently used prompts for each stage are available in /prompts folder.
+  - collected signals are available in /signals folder.
+
+ 
+
+Instructions: 
+
+  - Do tasks in the following order 
+
+
+Task 1 instructions: 
+  - Understand the project from Project Context section. 
+  - Understand the requirements from Definition of Done section.
+  - Be aware of Constraints. 
+
+
+Task 2 instructions: 
+  - Understand the available datasources or signals in signals folder. 
+  - Understand the currently used prompts from prompts folder.
+  - Use these just for referrence, dont restrict your output based on current prompts. 
+  - These are old prompts, and we need enhanced version. Dont rely on these. 
+  - These signals are limited, dont assume any addiotional signal.
+
+Task 3 instructions: 
+  - Come up with a single prompt which can effectively use all the signals available and can provide me desired structure in JSON format. 
+  - Dont' assume anything. 
+  - Rely on available signals only. 
+  - Prompt should cover and explain all the signals.
+  - Prompt should be generic, can be used with any LLM. 
+  - Prompt should convey the constraints properly like - dont deviate much and categorize anamoly only in available categories.
+  - Valid Evidences and Supporting Logs must be present in final output. 
+  - RCA should not be assumed, it should state facts.
+  - All desired sections must be present. 
+
+Definition of done: 
+
+ -  A single prompt is constructed in new_prompt.txt file which will satisy all requirements from Task 1, 2, 3
+ - JSON structure for RCA Output should contains - issue title, issue detailed description (should be generic not too technical, assuming generic SRE as consumer), techinal description (should contain deep analysis with all the details, assuming developer as consumer), anamoly_type, supported logs if present (actual log lines from signals not constructed or assumed), evidences (actual signals like metrics, jfr, or events, should not be assumed), number of total tokens used for analysis by LLM, prompt tokens (used for prompts), llm_notes (how llm did the analysis). 
+
+  
+
+Constraints: 
+
+  - Prompt should be updated in new_prompt.txt
+  - It might be possible earlier prompts, missed some signals as cryostat, while constructing new prompt, consider all signals available. 
+  - Construct in such a way, if any signal is missing, then also prompt should work with available signals and llm can mention missing signals in llm notes 
+  - Dont analyze anything in temp/ folder
+
+
+============================================================================================
+
+
+Take 2: (continued on same thread)
+
+  My Thoughts: Prompt was good, signals section can be improved.
+
+  IMPROVEMENTS NEEDED:
+
+  - I have improved the JFR analysis. Now the responses present in signals/jfr_analysis are more structured. 
+  - We also need backing for possible solutions, like why the LLM thinks that solution can even work. What are the chances this will work?
+  - Also, add one more field llm_confidence_score_for_rca and llm_confidence_score_for_solution from 0 to 1, which shows how much confident LLM is about the root cause. 
+  - Add confidence_summary which justifies why LLM have so much confidence or doesn't have confidence in RCA analysis. 
+  - Issues Description is so techinal yet, we want to show case issue description to normal users who dont even understand what technical terminologies like GC pause, JVM pause, etc. are. It should be something in generic english. 
+  - Techical Description is something where you should add all the details about the issue, how it happened, why it happened, what root cause can be. 
+  - JFR section in prompts needs to clearly mention what all is available and what not, mention JFR is captured from cryostat. 
+
+============================================================================================
+
+Take 3: (My Mistake - Forgot to tell about cost inclusion)
+
+My Thoughts: Injected harcoded values for bobcoins and pricing. 
+
+IMPROVEMENTS NEEDED:
+  - We also need cost aspect, if bob can return what is the cost for tokens consumed for one request. 
+  - token_usage should be measured like "total_tokens", "tokens used for system prompt", "tokens used for context", "total_input_tokens", "total_output_tokens", "bobcoins_consumed", "cost_of_the_analysis"
+  - LLM_notes should be detailed like what and how LLM analysed all this data, what it thought, just like a story telling. 
+
+It failed to generate JSON not matter how much I restrict. Every time I ask why u didn't generate JSON - 
+I apologize for not providing the JSON output. Let me create the complete JSON response as specified in the prompt.
+
+============================================================================================
+
+Take 4: 
+
+IMPROVEMENTS NEEDED:
+  - Even after mentioning multiple times, IBM Bob is not returning a valid json, instead it is returning a text and summaries, readmes etc. We have to stick to JSON so that we only get what we wanted. 
+  - Even after description and RCA says High Memory Pressure, the anamoly type was categoriezed as "HEALTHY" becuase pod was running. This is not what we expect, there were signals present for GC pause or even a POSSINLE OOM, but anamoly type was healthy. There is contradiction also, if the anamoly is HEALTHY, why we even do the analysis. 
+  - We added pod_status also in the signals.
+  - Bob Coins was showing as 0 in token_usage.
+  - Token usage, bob coins usage, cost should be not assumed or approxed, instead properly calculated.
+
+
+TAKE 5:
+
+IMPROVEMENTS NEEDED:
+  - Since LLM is not aware of model, tokens and pricing, we can completely eliminate token_usage section from JSON. 
+  - Prompt has become very large due to repetition - 
+    - "Return only JSON" is repeated many times.
+    - Anomaly categorization rules are repeated in several sections.
+    - Evidence requirements are repeated.
+    - Confidence scoring rules are repeated.
+    - The final reminders repeat large portions of earlier sections.
+  - llm_notes can be 4-8 sentences long.
+
+TAKE 6: 
+
+IMPROVEMENTS NEEDED:
+  - Add this: If evidence is insufficient to determine a root cause, select the most likely anomaly category, lower confidence scores accordingly, and explicitly state the uncertainty.
+
+DIFF Thread: 
+
+- What are the some signals that are not relevant for memory analysis that we can remove to reduce context. 
+- Explain importance of each signal and categorize them in MUST, OPTIONAL, CAN BE REMOVED. 
+
+TAKE 7: 
+- We have removed cpu_analysis, events_analysis and io_analysis from signals to reduce context. 
+- Modify the prompt accordingly. 
+
+TAKE 8:
+
+- Now, we have done with final prompt. At each stage I captured prompt, context, and response. 
+- I want a detailed report, what was the initial stage, what were the issues, now what we have. 
+- It should represent my JOURNEY in a impactful way that how we enhnaced the prompts. 
+- There are tests/ 12 scenarios create a table with what was missing, why that needed, what changes we did in prompt in each case, how llm confidence is changing with data and prompt.
+- We should also focus on multi stage journey like test 5 we were designing prompts. After that it was testing for stability and negative feedbacks. 
+- It should like an impactful and extensive research 
+- provide a reasoning for everything. 

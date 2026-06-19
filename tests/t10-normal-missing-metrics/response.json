@@ -1,0 +1,60 @@
+{
+  "issue_title": "Application ran out of memory due to unbounded registry growth",
+  
+  "issue_description": "The application stopped working because it ran out of memory. It was continuously adding targets to an internal registry, which grew from 95,000 to over 116,000 entries in just a few seconds. The system couldn't handle this rapid memory growth and had to restart the container multiple times. The memory limit was set too low (512 MB) for the workload, and the application kept crashing and restarting.",
+  
+  "technical_description": "The pod experienced memory exhaustion due to unbounded growth of an internal target registry in the DiscoveryScheduler component. Application logs show the registry size increasing from 95,000 to 116,000+ targets within seconds (09:17:08 to 09:17:12), with insertions happening at approximately 1,000 targets per second. The JFR data reveals the JVM was using DefNew (Serial GC) collector with a 3.29ms GC pause, and heap usage reached 26.5 MB before GC and 19.2 MB after GC, with a maximum heap of 415 MB. However, the container memory limit is only 512 MB (536870912 bytes per JFR ContainerConfiguration), which is insufficient for the workload. Pod events show multiple BackOff events indicating repeated container failures and restarts. The Tenured Generation was at 18.2 MB (6.4% of max 286 MB), suggesting the issue is not GC-related but rather insufficient memory allocation for the rapidly growing in-memory data structure. Kruize recommendations indicate the pod needs 948 MB memory (an increase of 436 MB from current limits), confirming severe memory under-provisioning.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The root cause is unbounded memory growth in the application's target registry combined with severely insufficient memory limits. The DiscoveryScheduler component continuously inserts targets into an in-memory registry without apparent bounds or cleanup, causing linear memory growth at ~1,000 targets/second. With each target consuming memory, the registry grew from 95,000 to 116,000+ entries in seconds, exhausting available heap space. The container memory limit of 512 MB is inadequate for this workload, as evidenced by Kruize's recommendation to increase memory to 948 MB (+436 MB). While no explicit OOMKilled event is present in the pod events, the BackOff events combined with the rapid registry growth pattern and memory pressure strongly indicate OOM conditions. The application lacks memory management controls such as registry size limits, eviction policies, or backpressure mechanisms to prevent unbounded growth.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 96000 targets. Current registry size=96000",
+    "2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Memory limit: Container configured with 512 MB memory limit (536870912 bytes from JFR ContainerConfiguration), insufficient for workload",
+    "Registry growth rate: Target registry grew from 95,000 to 116,000+ entries in 4 seconds (09:17:08 to 09:17:12), approximately 5,250 insertions in 4 seconds",
+    "Pod restart pattern: Multiple BackOff events in pod events (2026-06-18 08:51:11, 06:40:09, 06:11:25) indicating repeated container failures",
+    "JFR heap usage: Heap used 26.5 MB before GC, 19.2 MB after GC, with max heap 415 MB (GC ID 30 at 09:08:45)",
+    "JFR memory pools: Tenured Gen at 18.2 MB used / 20.3 MB committed / 286 MB max (6.4% utilization), Eden Space at 4.9 MB / 8.2 MB / 114 MB",
+    "GC configuration: Using DefNew (Serial GC) with 3.29ms pause time, caused by Allocation Failure",
+    "Kruize recommendation: Increase memory to 948 MB (current unknown, delta +436 MB for limits), indicating severe under-provisioning",
+    "No Prometheus metrics: Prometheus data unavailable, preventing real-time memory pressure validation",
+    "Container CPU: Configured with 0.5 CPU quota (50000000 / 100000000 period), effective CPU count of 1"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Increase container memory limits to 948 MB as recommended by Kruize performance analysis",
+      "justification": "Kruize analysis recommends increasing memory limits by 436 MB to 948 MB based on actual workload patterns. This directly addresses the memory exhaustion issue by providing sufficient headroom for the growing registry. The current 512 MB limit is clearly insufficient given the registry reached 116,000+ entries and the application experienced repeated failures. The JFR data shows heap max of 415 MB with only 512 MB container limit, leaving minimal overhead for non-heap memory.",
+      "success_probability": "High",
+      "implementation_notes": "Update pod resource limits to memory: 948Mi in the deployment spec. Monitor memory usage after deployment to ensure the new limit provides adequate headroom. Consider setting requests to match limits to guarantee QoS. This is a short-term fix that addresses the immediate symptom but does not solve the underlying unbounded growth issue."
+    },
+    {
+      "solution": "Implement registry size limits and eviction policy in DiscoveryScheduler to prevent unbounded memory growth",
+      "justification": "The root cause is unbounded registry growth without size limits or cleanup mechanisms. Application logs show continuous insertion of targets (95k to 116k+ in seconds) without any evidence of removal or eviction. Implementing a maximum registry size with LRU or TTL-based eviction would prevent memory exhaustion regardless of workload. This addresses the architectural flaw rather than just increasing resources.",
+      "success_probability": "High",
+      "implementation_notes": "Add configuration for max registry size (e.g., 50,000 targets). Implement LRU eviction or TTL-based expiration for stale targets. Add metrics to track registry size, eviction rate, and memory usage. Consider using a bounded cache implementation like Caffeine or Guava Cache. Test thoroughly to ensure eviction doesn't impact application functionality."
+    },
+    {
+      "solution": "Switch from Serial GC (DefNew) to G1GC and tune heap settings for better memory management",
+      "justification": "JFR data shows the application is using DefNew (Serial GC), which is designed for single-threaded environments and small heaps. With a container CPU quota of 0.5 cores and heap max of 415 MB, G1GC would provide better pause times and memory management for this workload. G1GC's region-based approach handles growing heaps more efficiently and provides predictable pause times. Combined with proper heap sizing (e.g., -Xmx768m -Xms768m), this improves memory utilization.",
+      "success_probability": "Medium",
+      "implementation_notes": "Add JVM flags: -XX:+UseG1GC -Xmx768m -Xms768m -XX:MaxGCPauseMillis=200. Set initial and max heap to same value to prevent heap resizing overhead. Monitor GC logs and adjust pause time target based on application requirements. This should be combined with increasing container memory limits to 948 MB. Test in staging environment first to validate GC behavior under load."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.75,
+  
+  "llm_confidence_score_for_solution": 0.8,
+  
+  "confidence_summary": "Confidence in root cause analysis is 0.75 (high-moderate) because multiple signals strongly indicate memory exhaustion from unbounded registry growth: application logs show rapid registry growth (95k to 116k+ targets in 4 seconds), pod events show repeated BackOff failures, and Kruize recommends significant memory increase (+436 MB). However, no explicit OOMKilled event or OutOfMemoryError is present in the available signals, and Prometheus metrics are unavailable to confirm memory pressure at the time of failure. The JFR data provides good heap utilization details but was captured during a stable period, not during the actual failure. Solution confidence is 0.8 (high) because the recommended actions directly address both the immediate symptom (insufficient memory) and the root cause (unbounded growth), with strong evidence from Kruize analysis supporting the memory increase and clear architectural issues in the registry implementation.",
+  
+  "llm_notes": "Analysis began with reviewing all available signals. Pod status shows Running, but this doesn't indicate health - the pod could be in a restart loop. Application logs immediately revealed the smoking gun: DiscoveryScheduler inserting targets at ~1,000/second with registry growing from 95k to 116k+ entries in just 4 seconds. This is classic unbounded growth. Pod events confirmed repeated BackOff failures, though notably missing explicit OOMKilled events. JFR analysis provided excellent technical depth: DefNew GC with 3.29ms pause (reasonable), heap at 26.5 MB before GC (low utilization), but container limit only 512 MB. The key insight came from JFR ContainerConfiguration showing memoryLimit of 536870912 bytes (512 MB) combined with Kruize recommending 948 MB - a 436 MB increase. This confirms severe under-provisioning. Categorized as POSSIBLE_OOM_KILLED rather than OOM_KILLED because no explicit OOMKilled event exists, but the evidence strongly suggests OOM: rapid memory growth + repeated crashes + insufficient limits + Kruize recommendations. The missing Prometheus metrics reduced confidence slightly, as real-time memory pressure data would have been definitive. Confidence scores reflect strong circumstantial evidence but lack of explicit OOM confirmation. Solutions target both immediate fix (increase memory) and long-term prevention (implement bounds and better GC). The registry growth pattern suggests either a memory leak or missing eviction logic - this needs code-level investigation."
+}

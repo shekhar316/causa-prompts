@@ -1,0 +1,9 @@
+=== KUBERNETES EVENTS (for pod: heap-oom-prom-5785ff66b9-pt87l) ===
+[Normal] 2026-06-18 06:40:57 +0000 UTC: AddedInterface - Add eth0 [10.131.0.38/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:40:57 +0000 UTC: Pulling - Pulling image "quay.io/cryostat/cryostat-agent-init:0.7.0"
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Pulled - 'Successfully pulled image "quay.io/cryostat/cryostat-agent-init:0.7.0"
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Created - 'Created container: cryostat-agent-init'
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Started - Started container cryostat-agent-init
+[Normal] 2026-06-18 08:48:15 +0000 UTC: Pulled - Container image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom" already
+[Normal] 2026-06-18 08:41:44 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 07:01:57 +0000 UTC: Started - Started container heap-oom-prom

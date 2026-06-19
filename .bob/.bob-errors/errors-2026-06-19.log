@@ -1,0 +1,35 @@
+
+================================================================================
+ERROR LOGGED: 2026-06-19T08:55:55.010Z
+================================================================================
+Error Name: Error
+Error Message: Failed to exchange code for tokens: 502 <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+<hr><center>cloudflare</center>
+</body>
+</html>
+
+
+Stack Trace:
+Error: Failed to exchange code for tokens: 502 <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+<hr><center>cloudflare</center>
+</body>
+</html>
+
+    at wqs (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2088:977)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async w9n (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2095:300)
+    at async r (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2150:2838)
+    at async fnt.handleSSOAuth (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2150:2887)
+    at async fnt.setup (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2150:1267)
+    at async R9n (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2169:446)
+    at async file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2169:1965
+    at async LZt (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:2169:1523)
+    at async Q3.refreshAuth (file:///opt/homebrew/lib/node_modules/bobshell/bundle/bob.js:3480:27997)
+================================================================================
+

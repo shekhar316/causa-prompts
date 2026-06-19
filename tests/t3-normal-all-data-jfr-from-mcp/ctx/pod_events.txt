@@ -1,0 +1,38 @@
+=== KUBERNETES EVENTS (for pod: heap-oom-prom-5785ff66b9-pt87l) ===
+[Normal] 2026-06-18 06:40:57 +0000 UTC: AddedInterface - Add eth0 [10.131.0.38/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:40:57 +0000 UTC: Pulling - Pulling image "quay.io/cryostat/cryostat-agent-init:0.7.0"
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Pulled - 'Successfully pulled image "quay.io/cryostat/cryostat-agent-init:0.7.0"
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Created - 'Created container: cryostat-agent-init'
+[Normal] 2026-06-18 06:40:59 +0000 UTC: Started - Started container cryostat-agent-init
+[Normal] 2026-06-18 08:48:15 +0000 UTC: Pulled - Container image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom" already
+[Normal] 2026-06-18 08:41:44 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 07:01:57 +0000 UTC: Started - Started container heap-oom-prom
+[Normal] 2026-06-18 08:51:11 +0000 UTC: BackOff - Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-5785ff66b9-pt87l_chaos-test(0fa217dc-746e-42a4-bd23-4ee98642bf0d)
+[Warning] 2026-06-18 06:40:56 +0000 UTC: SuccessfulCreate - 'Created pod: heap-oom-prom-5785ff66b9-pt87l'
+[Normal] 2026-06-18 06:40:43 +0000 UTC: Scheduled - Successfully assigned chaos-test/heap-oom-prom-5cb6f59bb6-jfvvw to ip-10-0-114-77.us-east-2.compute.internal
+[Normal] 2026-06-18 06:40:44 +0000 UTC: AddedInterface - Add eth0 [10.131.0.37/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:40:44 +0000 UTC: Pulling - Pulling image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:40:47 +0000 UTC: Pulled - 'Successfully pulled image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:40:47 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 06:40:47 +0000 UTC: Started - Started container heap-oom-prom
+[Normal] 2026-06-18 06:41:02 +0000 UTC: Killing - Stopping container heap-oom-prom
+[Normal] 2026-06-18 06:40:43 +0000 UTC: SuccessfulCreate - 'Created pod: heap-oom-prom-5cb6f59bb6-jfvvw'
+[Normal] 2026-06-18 06:41:02 +0000 UTC: SuccessfulDelete - 'Deleted pod: heap-oom-prom-5cb6f59bb6-jfvvw'
+[Normal] 2026-06-18 06:31:45 +0000 UTC: Scheduled - Successfully assigned chaos-test/heap-oom-prom-8554b846d7-knswf to ip-10-0-117-24.us-east-2.compute.internal
+[Normal] 2026-06-18 06:31:46 +0000 UTC: AddedInterface - Add eth0 [10.129.2.42/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:40:24 +0000 UTC: Pulled - Container image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom" already
+[Normal] 2026-06-18 06:40:24 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 06:40:24 +0000 UTC: Started - Started container heap-oom-prom
+[Normal] 2026-06-18 06:40:09 +0000 UTC: BackOff - Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-8554b846d7-knswf_chaos-test(9701f461-3dd3-4231-a0c5-e9b41a333ecd)
+[Warning] 2026-06-18 06:40:47 +0000 UTC: Killing - Stopping container heap-oom-prom
+[Normal] 2026-06-18 06:03:31 +0000 UTC: Scheduled - Successfully assigned chaos-test/heap-oom-prom-8554b846d7-v5hj2 to ip-10-0-117-24.us-east-2.compute.internal
+[Normal] 2026-06-18 06:03:32 +0000 UTC: AddedInterface - Add eth0 [10.129.2.41/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:03:32 +0000 UTC: Pulling - Pulling image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:03:36 +0000 UTC: Pulled - 'Successfully pulled image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:09:38 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 06:09:38 +0000 UTC: Started - Started container heap-oom-prom
+[Normal] 2026-06-18 06:09:38 +0000 UTC: Pulled - Container image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom" already
+[Normal] 2026-06-18 06:11:25 +0000 UTC: BackOff - Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-8554b846d7-v5hj2_chaos-test(094f00cf-7b84-41c3-8977-7beb051b6689)
+[Warning] 2026-06-18 06:03:31 +0000 UTC: SuccessfulCreate - 'Created pod: heap-oom-prom-8554b846d7-v5hj2'
+[Normal] 2026-06-18 06:11:30 +0000 UTC: SuccessfulDelete - 'Deleted pod: heap-oom-prom-8554b846d7-v5hj2'
+[Normal] 2026-06-18 06:31:45 +0000 UTC: SuccessfulCreate - 'Created pod: heap-oom-prom-8554b846d7-knswf'

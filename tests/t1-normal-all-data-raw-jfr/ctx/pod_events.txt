@@ -1,0 +1,9 @@
+[Normal] 2026-06-18 06:03:32 +0000 UTC: AddedInterface - Add eth0 [10.129.2.41/23] from ovn-kubernetes
+[Normal] 2026-06-18 06:03:32 +0000 UTC: Pulling - Pulling image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:03:36 +0000 UTC: Pulled - 'Successfully pulled image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom"
+[Normal] 2026-06-18 06:07:26 +0000 UTC: Created - 'Created container: heap-oom-prom'
+[Normal] 2026-06-18 06:07:26 +0000 UTC: Started - Started container heap-oom-prom
+[Normal] 2026-06-18 06:07:26 +0000 UTC: Pulled - Container image "quay.io/causa-ai-hub/quarkus-heap-oom:heap-oom-prom" already
+[Normal] 2026-06-18 06:09:13 +0000 UTC: BackOff - Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-8554b846d7-v5hj2_chaos-test(094f00cf-7b84-41c3-8977-7beb051b6689)
+[Warning] 2026-06-18 06:03:31 +0000 UTC: SuccessfulCreate - 'Created pod: heap-oom-prom-8554b846d7-v5hj2'
+[Normal] 2026-06-18 06:03:31 +0000 UTC: ScalingReplicaSet - Scaled up replica set heap-oom-prom-8554b846d7 from 0 to 1

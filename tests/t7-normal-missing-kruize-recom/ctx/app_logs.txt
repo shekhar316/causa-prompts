@@ -1,0 +1,27 @@
+=== POD LOGS (last 5 lines) ===
+Pod: heap-oom-prom-5785ff66b9-dfww8 | Container: heap-oom-prom
+2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000
+2026-06-18 09:17:08,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 96000 targets. Current registry size=96000
+2026-06-18 09:17:08,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 97000 targets. Current registry size=97000
+2026-06-18 09:17:08,008 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 98000 targets. Current registry size=98000
+2026-06-18 09:17:09,001 INFO  [ai.causa.scheduler.ScrapeScheduler] (executor-thread-3) Scrape started. targets=98050
+2026-06-18 09:17:09,001 INFO  [ai.causa.scheduler.ScrapeScheduler] (executor-thread-6) Writer started. targets=98286
+2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000
+2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000
+2026-06-18 09:17:09,009 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 101000 targets. Current registry size=101000
+2026-06-18 09:17:09,010 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 102000 targets. Current registry size=102000
+2026-06-18 09:17:09,012 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 103000 targets. Current registry size=103000
+2026-06-18 09:17:10,019 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 104000 targets. Current registry size=104000
+2026-06-18 09:17:10,020 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 105000 targets. Current registry size=105000
+2026-06-18 09:17:10,022 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 106000 targets. Current registry size=106000
+2026-06-18 09:17:10,023 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 107000 targets. Current registry size=107000
+2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000
+2026-06-18 09:17:10,116 INFO  [ai.causa.scheduler.ScrapeScheduler] (executor-thread-3) Scrape completed. processed=98050 targets
+2026-06-18 09:17:11,002 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 109000 targets. Current registry size=109000
+2026-06-18 09:17:11,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 110000 targets. Current registry size=110000
+2026-06-18 09:17:11,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 111000 targets. Current registry size=111000
+2026-06-18 09:17:11,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 112000 targets. Current registry size=112000
+2026-06-18 09:17:11,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 113000 targets. Current registry size=113000
+2026-06-18 09:17:12,002 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 114000 targets. Current registry size=114000
+2026-06-18 09:17:12,003 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 115000 targets. Current registry size=115000
+2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000

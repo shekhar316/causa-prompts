@@ -1,0 +1,110 @@
+{
+  "status": "ARCHIVED_ACTIVE_RECORDING",
+  "recording": {
+    "name": "heap-oom-prom-5785ff66b9-dfww8_heap-oom-prom-5785ff66b9-dfww8-mcp-autocreated_20260618T091201Z.jfr",
+    "jvmId": "XzsB_hvZ1E3g9YO4TWfTS04rIbVYc75bOOwRx77ufOc=",
+    "archivedTime": 1781773921,
+    "size": 311739,
+    "downloadUrl": "/api/v4/download/WHpzQl9odloxRTNnOVlPNFRXZlRTMDRySWJWWWM3NWJPT3dSeDc3dWZPYz0vaGVhcC1vb20tcHJvbS01Nzg1ZmY2NmI5LWRmd3c4X2hlYXAtb29tLXByb20tNTc4NWZmNjZiOS1kZnd3OC1tY3AtYXV0b2NyZWF0ZWRfMjAyNjA2MThUMDkxMjAxWi5qZnI"
+  },
+  "available_events": 183,
+  "matched_events": 7,
+  "events": {
+    "jdk.FileRead": {
+      "event": "jdk.FileRead",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "path",
+        "bytesRead",
+        "endOfFile"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.FileWrite": {
+      "event": "jdk.FileWrite",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "path",
+        "bytesWritten"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.FileForce": {
+      "event": "jdk.FileForce",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "path",
+        "metaData"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.SocketRead": {
+      "event": "jdk.SocketRead",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "host",
+        "address",
+        "port",
+        "timeout",
+        "bytesRead",
+        "endOfStream"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.SocketWrite": {
+      "event": "jdk.SocketWrite",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "host",
+        "address",
+        "port",
+        "bytesWritten"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.NetworkUtilization": {
+      "event": "jdk.NetworkUtilization",
+      "columns": [
+        "startTime",
+        "networkInterface",
+        "readRate",
+        "writeRate"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ContainerIOUsage": {
+      "event": "jdk.ContainerIOUsage",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "serviceRequests",
+        "dataTransferred"
+      ],
+      "row_count": 0,
+      "rows": []
+    }
+  }
+}

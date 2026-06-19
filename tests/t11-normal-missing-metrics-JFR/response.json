@@ -1,0 +1,60 @@
+{
+  "issue_title": "Application crashed due to unbounded memory growth from target registry accumulation",
+  
+  "issue_description": "The application stopped working because it kept adding more and more items to its internal storage without any limit. It accumulated over 116,000 targets in memory, which caused it to run out of available memory and crash repeatedly. The system had to keep restarting the application, but it would fail again each time.",
+  
+  "technical_description": "The heap-oom-prom application experienced repeated container crashes due to unbounded memory growth in the target registry. Application logs show the DiscoveryScheduler continuously inserting targets into an in-memory registry, growing from 95,000 to 116,000+ targets within seconds (2026-06-18 09:17:08 to 09:17:12). This rapid, unbounded accumulation pattern indicates no memory management or eviction policy for the registry. Pod events reveal multiple BackOff events across different pod instances (pt87l, knswf, v5hj2), indicating a persistent crash-restart cycle. The pod status shows 'Running' but this is misleading as events demonstrate ongoing container failures. Kruize recommendations show current memory limits at 512 MiB with a recommendation to increase to 948 MiB (+436 MiB delta), confirming severe memory pressure. The absence of Prometheus metrics and JFR data limits visibility into exact heap utilization, but the evidence strongly points to memory exhaustion from registry growth. The application lacks proper memory bounds, backpressure mechanisms, or circuit breakers to prevent unbounded data structure growth.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The root cause is unbounded memory growth in the application's target registry without any size limits or eviction policy. The DiscoveryScheduler component continuously inserts targets into an in-memory registry at a rate of approximately 1,000 targets per second, with no apparent upper bound or cleanup mechanism. This accumulation pattern (95K to 116K+ targets in 4 seconds) indicates the registry is implemented as an unbounded data structure, likely a HashMap or similar collection that grows indefinitely. As the registry size increases, heap memory consumption grows proportionally until it exceeds the container's 512 MiB memory limit. When memory is exhausted, the JVM cannot allocate more objects, leading to application crashes. Kubernetes detects the container failure and attempts restarts (BackOff events), but the same unbounded growth pattern repeats, creating a persistent crash-restart loop. The lack of memory management, bounded queues, or rate limiting in the discovery process makes this failure inevitable under sustained load.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 96000 targets. Current registry size=96000",
+    "2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Application logs show registry growth from 95,000 to 116,000 targets in 4 seconds (09:17:08 to 09:17:12), indicating insertion rate of ~5,250 targets/second",
+    "Pod events show BackOff event at 2026-06-18 08:51:11 UTC for pod heap-oom-prom-5785ff66b9-pt87l with message 'Back-off restarting failed container'",
+    "Pod events show BackOff event at 2026-06-18 06:40:09 UTC for pod heap-oom-prom-8554b846d7-knswf indicating repeated container failures",
+    "Pod events show BackOff event at 2026-06-18 06:11:25 UTC for pod heap-oom-prom-8554b846d7-v5hj2 demonstrating crash-restart pattern across multiple pod instances",
+    "Kruize performance recommendations show memory limit increase from 512 MiB to 948 MiB (+436 MiB, 85% increase), indicating severe memory pressure",
+    "Kruize recommendations show memory request increase from 256 MiB to 948 MiB (+692 MiB, 270% increase), confirming significant under-provisioning",
+    "Pod status shows 'Running' state despite BackOff events, indicating pod is in crash-restart loop but currently in running phase between failures",
+    "Multiple pod instances (pt87l, knswf, v5hj2, jfvvw) all experienced container failures, demonstrating systematic issue not isolated to single instance"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Implement bounded collection with maximum size limit (e.g., 50,000 targets) and LRU eviction policy in DiscoveryScheduler registry",
+      "justification": "Application logs show unbounded registry growth from 95K to 116K+ targets without any size constraints. Implementing a bounded collection with eviction policy directly addresses the root cause by preventing unlimited memory accumulation. This ensures memory usage remains predictable and within container limits. The current insertion rate of ~5,250 targets/second would quickly exhaust any fixed memory allocation without bounds.",
+      "success_probability": "High",
+      "implementation_notes": "Replace unbounded HashMap/Set with Guava Cache or Caffeine with maximumSize(50000) and appropriate eviction policy. Add monitoring for eviction rate and registry size. Consider implementing time-based expiration (e.g., 1 hour TTL) in addition to size limits. Test with realistic workload to validate 50K limit is sufficient for operational needs."
+    },
+    {
+      "solution": "Increase container memory limits to 948 MiB as recommended by Kruize and implement memory pressure monitoring with alerts",
+      "justification": "Kruize analysis recommends increasing memory limit from 512 MiB to 948 MiB (+436 MiB), based on observed usage patterns. This provides immediate relief and prevents OOM crashes while architectural fixes are implemented. However, this is a temporary mitigation as unbounded growth will eventually exhaust any fixed limit. Must be combined with bounded collections for long-term stability.",
+      "success_probability": "Medium",
+      "implementation_notes": "Update deployment YAML to set memory limits to 948 MiB and requests to 948 MiB as per Kruize recommendations. Implement Prometheus alerts for memory usage >80% and >90% thresholds. Monitor registry size metrics and set alerts for abnormal growth rates. This buys time but does not solve the fundamental unbounded growth issue."
+    },
+    {
+      "solution": "Implement backpressure mechanism to throttle target discovery when registry size exceeds threshold (e.g., 40,000 targets)",
+      "justification": "The rapid insertion rate of ~5,250 targets/second with no rate limiting or backpressure allows the registry to grow uncontrollably. Implementing backpressure when approaching memory limits prevents catastrophic failures by slowing or pausing discovery operations. This complements bounded collections by preventing the system from reaching eviction thresholds too frequently, which could impact operational effectiveness.",
+      "success_probability": "High",
+      "implementation_notes": "Add registry size checks before target insertion. When size exceeds 40K threshold, implement exponential backoff on discovery operations or pause discovery until size drops below 35K. Expose backpressure metrics (throttle events, pause duration) for monitoring. Consider implementing circuit breaker pattern to completely halt discovery if memory pressure becomes critical (>90% heap usage)."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.75,
+  
+  "llm_confidence_score_for_solution": 0.8,
+  
+  "confidence_summary": "RCA confidence is 0.75 (high-moderate) because application logs provide clear evidence of unbounded registry growth and pod events confirm repeated container failures with BackOff patterns. The causal chain from registry accumulation to memory exhaustion is well-established. However, confidence is not higher due to missing Prometheus metrics (no actual memory usage data) and absent JFR analysis (no heap utilization, GC behavior, or allocation profiles). Solution confidence is 0.8 (high) because the proposed solutions directly address the identified unbounded growth pattern with industry-standard approaches (bounded collections, backpressure, resource scaling). The Kruize recommendations provide quantitative validation for the memory increase solution.",
+  
+  "llm_notes": "Upon analyzing the signals, I immediately noticed the application logs showing rapid registry growth (95K to 116K targets in 4 seconds), which is a classic unbounded memory accumulation pattern. The pod events revealed multiple BackOff events across different pod instances, confirming a persistent crash-restart cycle rather than an isolated incident. The pod status showing 'Running' was initially misleading, but cross-referencing with events clarified the pod is in a crash-loop, currently in a running phase between failures. The absence of Prometheus metrics was significant - I had no direct memory usage percentages or heap data, which would have provided definitive OOM evidence. Similarly, the missing JFR data meant I couldn't analyze GC behavior, heap pools, or allocation patterns. This led me to categorize as POSSIBLE_OOM_KILLED rather than OOM_KILLED, since I lack explicit OOMKilled events or OutOfMemoryError logs. However, the evidence chain is strong: unbounded growth + BackOff events + Kruize recommending 85% memory increase = high probability of memory exhaustion. The Kruize recommendations were particularly valuable, showing current limits at 512 MiB with a recommendation for 948 MiB, which quantitatively confirms severe under-provisioning. I assigned 0.75 RCA confidence because the evidence strongly supports memory exhaustion, but without metrics or JFR data, I cannot definitively prove OOM. Solution confidence is higher at 0.8 because bounded collections and backpressure are proven patterns for this exact problem type. The key insight is that this is an architectural issue (unbounded data structure) requiring code changes, not just resource scaling."
+}

@@ -1,0 +1,101 @@
+{
+  "status": "RECENT_ARCHIVED_EXISTS",
+  "recording": {
+    "name": "heap-oom-prom-5785ff66b9-dfww8_heap-oom-prom-5785ff66b9-dfww8-mcp-autocreated_20260618T091201Z.jfr",
+    "jvmId": "XzsB_hvZ1E3g9YO4TWfTS04rIbVYc75bOOwRx77ufOc=",
+    "archivedTime": 1781773921,
+    "size": 311739,
+    "downloadUrl": "/api/v4/download/WHpzQl9odloxRTNnOVlPNFRXZlRTMDRySWJWWWM3NWJPT3dSeDc3dWZPYz0vaGVhcC1vb20tcHJvbS01Nzg1ZmY2NmI5LWRmd3c4X2hlYXAtb29tLXByb20tNTc4NWZmNjZiOS1kZnd3OC1tY3AtYXV0b2NyZWF0ZWRfMjAyNjA2MThUMDkxMjAxWi5qZnI",
+    "metadata": {
+      "labels": [
+        {
+          "key": "jvmId",
+          "value": "XzsB_hvZ1E3g9YO4TWfTS04rIbVYc75bOOwRx77ufOc="
+        },
+        {
+          "key": "template.name",
+          "value": "Continuous"
+        },
+        {
+          "key": "connectUrl",
+          "value": "https://10-129-2-54.cryostat-agent-8eee8912c315b329e29e86538092624e.chaos-test.svc:9977"
+        },
+        {
+          "key": "template.type",
+          "value": "TARGET"
+        }
+      ]
+    }
+  },
+  "available_events": 183,
+  "matched_events": 3,
+  "events": {
+    "jdk.JavaExceptionThrow": {
+      "event": "jdk.JavaExceptionThrow",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "message",
+        "thrownClass"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.JavaErrorThrow": {
+      "event": "jdk.JavaErrorThrow",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "message",
+        "thrownClass"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ExceptionStatistics": {
+      "event": "jdk.ExceptionStatistics",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "throwables"
+      ],
+      "row_count": 4,
+      "rows": [
+        {
+          "startTime": "2026-06-18 09:11:58",
+          "duration": "0",
+          "eventThread": "{JFR Periodic Tasks, 33, JFR Periodic Tasks, 37, main}",
+          "stackTrace": null,
+          "throwables": "18"
+        },
+        {
+          "startTime": "2026-06-18 09:11:59",
+          "duration": "0",
+          "eventThread": "{JFR Periodic Tasks, 33, JFR Periodic Tasks, 37, main}",
+          "stackTrace": null,
+          "throwables": "18"
+        },
+        {
+          "startTime": "2026-06-18 09:12:00",
+          "duration": "0",
+          "eventThread": "{JFR Periodic Tasks, 33, JFR Periodic Tasks, 37, main}",
+          "stackTrace": null,
+          "throwables": "18"
+        },
+        {
+          "startTime": "2026-06-18 09:12:01",
+          "duration": "0",
+          "eventThread": "{JFR Periodic Tasks, 33, JFR Periodic Tasks, 37, main}",
+          "stackTrace": null,
+          "throwables": "18"
+        }
+      ]
+    }
+  }
+}

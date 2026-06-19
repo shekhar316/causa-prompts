@@ -1,0 +1,61 @@
+{
+  "issue_title": "Application running out of memory due to unbounded registry growth",
+  
+  "issue_description": "The application ran out of memory and stopped working. It was continuously adding targets to an internal registry, which grew from 95,000 to over 116,000 entries in just a few seconds. The memory usage reached 93% of the available limit (478 out of 512 MiB), causing the application to become unstable and restart multiple times.",
+  
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l experienced severe memory pressure leading to container instability and repeated restarts. Application logs show the DiscoveryScheduler continuously inserting targets into a registry, with the registry size growing from 95,000 to 116,000+ entries within seconds (09:17:08 to 09:17:12). Prometheus metrics captured memory usage at 478 MiB out of 512 MiB limit (93.4% utilization). JFR analysis reveals the JVM is using Serial GC (DefNew collector) with a single GC event showing a 3.29ms pause, heap usage of 24.2 MiB out of 415.6 MiB max heap (only 5.8% heap utilization), and Tenured Generation at 18.3 MiB. The container is configured with 512 MiB memory limit and 0.5 CPU cores. Pod events show multiple BackOff events indicating repeated container failures and restarts. The discrepancy between low JVM heap usage (5.8%) and high container memory usage (93.4%) suggests significant off-heap memory consumption, likely from the unbounded target registry growth in native memory structures.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The application is experiencing memory exhaustion due to unbounded growth of an in-memory target registry managed by the DiscoveryScheduler component. The logs demonstrate rapid, continuous insertion of targets (1,000 entries per second) without any apparent cleanup or size limits, growing from 95,000 to 116,000+ entries in approximately 4 seconds. This unbounded data structure is consuming memory at the container level (93.4% utilization) rather than JVM heap (only 5.8% utilized), indicating the registry is likely using off-heap memory or native data structures. The container's 512 MiB memory limit is insufficient for this growth pattern, and the lack of memory management controls (no max registry size, no eviction policy, no backpressure mechanism) allows the registry to grow until the container exhausts available memory. The repeated BackOff events and container restarts confirm the pod is entering a crash loop due to this memory pressure.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 96000 targets. Current registry size=96000",
+    "2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Memory usage at 478 MiB out of 512 MiB limit (93.4% utilization) from Prometheus metrics",
+    "BackOff event at 2026-06-18 08:51:11 UTC indicating container restart failures",
+    "Multiple BackOff events (06:40:09, 06:11:25) showing repeated crash loop pattern",
+    "Registry growth from 95,000 to 116,000 targets in 4 seconds (1,000 insertions/second rate)",
+    "JFR GC Analysis shows heap usage at only 24.2 MiB / 415.6 MiB (5.8%), indicating off-heap memory consumption",
+    "JFR Memory Analysis shows Tenured Gen at 18.3 MiB / 286.7 MiB (6.4%), confirming low heap pressure",
+    "JFR Container Configuration shows memory limit of 536,870,912 bytes (512 MiB) with no soft limit",
+    "Serial GC (DefNew) with single pause of 3.29ms, indicating minimal GC activity despite memory pressure",
+    "Pod status shows Running state despite 93.4% memory usage, masking underlying instability"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Implement a maximum size limit for the target registry with an LRU (Least Recently Used) or TTL-based eviction policy in the DiscoveryScheduler component",
+      "justification": "The root cause is unbounded registry growth consuming off-heap memory. Application logs show continuous insertion without cleanup, growing from 95,000 to 116,000+ entries in seconds. Implementing a size cap (e.g., 50,000 targets) with automatic eviction of oldest or least-used entries will prevent memory exhaustion while maintaining operational functionality. This directly addresses the unbounded growth pattern observed in the logs.",
+      "success_probability": "High",
+      "implementation_notes": "Add configuration parameters for max registry size (e.g., 50,000) and eviction strategy. Implement periodic cleanup in DiscoveryScheduler to remove stale targets. Monitor registry size metrics post-deployment to validate the cap is effective. Consider using a bounded concurrent data structure like Caffeine cache with size-based eviction."
+    },
+    {
+      "solution": "Increase container memory limit from 512 MiB to 1024 MiB and implement memory monitoring alerts at 75% threshold",
+      "justification": "Current memory usage at 93.4% (478/512 MiB) leaves no headroom for normal operations. While not addressing the root cause of unbounded growth, increasing memory provides immediate relief and prevents crash loops. The low JVM heap usage (5.8%) indicates the JVM itself is not the bottleneck; the off-heap registry structures need more space. This buys time to implement proper registry size controls.",
+      "success_probability": "Medium",
+      "implementation_notes": "Update pod resource limits to memory: 1Gi. Configure Prometheus alerts for container_memory_usage_bytes > 768 MiB (75% of new limit). This is a temporary measure; must be combined with registry size limits for long-term stability. Monitor if registry growth continues beyond 1 GiB capacity."
+    },
+    {
+      "solution": "Implement backpressure mechanism to throttle target insertion rate when memory usage exceeds 70% threshold",
+      "justification": "Logs show insertion rate of 1,000 targets/second, which is unsustainable given the 512 MiB limit. Implementing backpressure (slowing or pausing insertions when memory is high) prevents the registry from growing faster than the system can handle. This is a defensive programming approach that complements size limits by preventing rapid memory exhaustion scenarios.",
+      "success_probability": "High",
+      "implementation_notes": "Add memory usage monitoring in DiscoveryScheduler. When container memory exceeds 70%, introduce delays between insertions or batch processing. Use exponential backoff: 10ms delay at 70%, 100ms at 80%, pause at 90%. Resume normal rate when memory drops below 60%. Log backpressure events for visibility."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.85,
+  
+  "llm_confidence_score_for_solution": 0.8,
+  
+  "confidence_summary": "High confidence (0.85) in the root cause analysis due to strong corroborating evidence from multiple signals. Application logs explicitly show unbounded registry growth (95K to 116K targets in 4 seconds), Prometheus metrics confirm critical memory pressure (93.4% utilization), and pod events document repeated container failures. JFR data provides crucial insight showing low heap usage (5.8%) despite high container memory, definitively pointing to off-heap memory consumption by the registry. The only uncertainty is the exact internal implementation of the registry (native structures vs. off-heap buffers), but the growth pattern and memory consumption are unambiguous. Solution confidence (0.8) is also high because the proposed fixes directly address the observed unbounded growth pattern with proven techniques (size limits, eviction policies, backpressure).",
+  
+  "llm_notes": "Upon analyzing the signals, I immediately noticed the striking pattern in application logs: the DiscoveryScheduler inserting targets at a rate of approximately 1,000 per second with the registry growing from 95,000 to 116,000+ entries. This was the first major clue. The Prometheus metrics showing 93.4% memory usage (478/512 MiB) confirmed severe memory pressure. However, the JFR data revealed a critical insight: JVM heap usage was only 5.8% (24.2 MiB / 415.6 MiB), which created an apparent contradiction. This discrepancy was the key to understanding the issue - the memory consumption is happening off-heap, likely in native data structures used by the target registry. The pod events showing multiple BackOff events confirmed the pod is in a crash loop due to this memory pressure. I categorized this as POSSIBLE_OOM_KILLED rather than OOM_KILLED because while there's no explicit OOMKilled event in the provided pod events, the combination of 93.4% memory usage, unbounded growth pattern, and repeated container failures strongly indicates OOM conditions. The absence of an explicit OOMKilled event might be due to the timing of when events were captured or the pod restarting before reaching absolute OOM. The Serial GC configuration (DefNew) with minimal GC activity (single 3.29ms pause) further confirms the issue isn't GC-related but rather raw memory exhaustion. My confidence is high because all signals point to the same conclusion: unbounded off-heap memory growth from the target registry. The solutions focus on controlling this growth through size limits, increased capacity, and backpressure mechanisms."
+}

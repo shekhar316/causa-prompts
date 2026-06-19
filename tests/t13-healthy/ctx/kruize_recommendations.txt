@@ -1,0 +1,17 @@
+Performance Recommendations:
+resources:
+  requests:
+    cpu: 0.435
+    memory: 948 Mi
+  limits:
+    cpu: 0.435        # -0.565
+    memory: 948 Mi    # -1100 Mi
+
+Cost Recommendations: 
+resources:
+  requests:
+    cpu: 0.435
+    memory: 948 Mi
+  limits:
+    cpu: 0.435        # -0.565
+    memory: 948 Mi    # -1100 Mi

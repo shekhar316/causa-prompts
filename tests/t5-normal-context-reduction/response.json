@@ -1,0 +1,48 @@
+{
+  "issue_title": "Application memory exhaustion due to unbounded registry growth",
+  "issue_description": "The application ran out of memory and stopped working. It was continuously adding items to an internal registry, which grew to over 116,000 entries. The memory usage reached 93% of the available limit (478 out of 512 MiB), causing the container to experience memory pressure and eventually restart multiple times.",
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l is experiencing severe memory pressure leading to container restarts. Prometheus metrics show memory usage at 478/512 MiB (93.4% utilization). Application logs reveal unbounded growth of an internal target registry, with the DiscoveryScheduler continuously inserting targets, reaching 116,000 entries before the last recorded log. The JFR analysis shows the JVM is using DefNew (Serial Young Generation) garbage collector with a 3.29ms GC pause recorded. Heap memory usage shows 24.2 MiB used out of 415.6 MiB max heap (5.8%), but the container limit is 512 MiB (536870912 bytes), indicating significant non-heap memory consumption. Pod events show multiple BackOff events indicating repeated container failures and restarts. The Tenured Generation shows 18.27 MiB used out of 286.65 MiB max (6.4%), while Eden Space shows 4.97 MiB out of 114.69 MiB. Kruize recommendations suggest increasing memory limits to 948 MiB (+436 MiB) and requests to 948 MiB (+692 MiB), confirming the current allocation is insufficient for the workload.",
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  "root_cause": "The application is experiencing memory exhaustion due to unbounded growth of an in-memory target registry managed by the DiscoveryScheduler component. The logs show continuous insertion of targets into the registry, growing from 95,000 to 116,000+ entries without any apparent cleanup or eviction mechanism. While the JVM heap usage appears relatively low (24 MiB used of 415 MiB max), the container memory usage is at 93.4% (478/512 MiB), indicating that the majority of memory consumption is occurring outside the JVM heap, likely in native memory or direct buffers used by the registry data structures. The container's 512 MiB memory limit is insufficient for this workload pattern, and the lack of memory management in the registry implementation allows it to grow indefinitely until the container hits its memory limit. The repeated BackOff events in pod history confirm that the container has been crashing and restarting multiple times due to this memory pressure.",
+  "supporting_logs": [
+    "2026-06-18 09:17:12,003 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 115000 targets. Current registry size=115000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:11,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 113000 targets. Current registry size=113000"
+  ],
+  "evidences": [
+    "Memory usage at 478/512 MiB (93.4% utilization) from Prometheus metrics",
+    "BackOff event at 2026-06-18 08:51:11 UTC: 'Back-off restarting failed container heap-oom-prom'",
+    "Application registry grew to 116,000+ targets without bounds as shown in logs",
+    "JFR GC Analysis shows DefNew collector with 3.29ms pause, heap usage 24.2 MiB / 415.6 MiB (5.8%)",
+    "JFR Memory Analysis shows Tenured Gen at 18.27 MiB / 286.65 MiB (6.4%), Eden Space at 4.97 MiB / 114.69 MiB",
+    "Container memory limit is 536870912 bytes (512 MiB) from JFR Container Configuration",
+    "Kruize recommends increasing memory limit to 948 MiB (+436 MiB increase)",
+    "Kruize recommends increasing memory request to 948 MiB (+692 MiB increase)",
+    "Pod status shows Running but with history of multiple restarts and BackOff events"
+  ],
+  "possible_solutions": [
+    {
+      "solution": "Increase container memory limits to 948 MiB as recommended by Kruize performance analysis",
+      "justification": "Kruize analysis recommends increasing memory limits from 512 MiB to 948 MiB based on observed usage patterns. This provides immediate relief by giving the application more headroom to operate. The current 93.4% memory utilization indicates the container is operating at the edge of its capacity, and the +436 MiB increase would reduce pressure to approximately 50% utilization, preventing OOM conditions.",
+      "success_probability": "High",
+      "implementation_notes": "Update the pod deployment spec to set memory limits to 948Mi and requests to 948Mi. Monitor memory usage after deployment to ensure the new limits are sufficient. This is a short-term fix that addresses the immediate symptom but does not solve the underlying unbounded growth issue."
+    },
+    {
+      "solution": "Implement bounded cache with eviction policy (LRU or size-based) for the target registry in DiscoveryScheduler",
+      "justification": "The root cause is unbounded registry growth reaching 116,000+ entries. Application logs show continuous insertion without cleanup. Implementing a bounded cache with maximum size limit (e.g., 10,000-50,000 entries) and LRU eviction would prevent memory exhaustion while maintaining recent/active targets. This addresses the fundamental design flaw causing the memory leak.",
+      "success_probability": "High",
+      "implementation_notes": "Modify ai.causa.scheduler.DiscoveryScheduler to use a bounded cache implementation (e.g., Caffeine, Guava Cache, or LinkedHashMap with size limit). Configure appropriate maximum size based on expected workload. Add metrics to monitor cache hit rates and evictions. Test thoroughly to ensure evicted targets don't cause functional issues."
+    },
+    {
+      "solution": "Add periodic cleanup job to remove stale or inactive targets from the registry",
+      "justification": "If all targets need to be retained temporarily, implement a background cleanup process that removes targets based on age or activity. The continuous growth pattern suggests targets are never removed once added. A scheduled cleanup (e.g., every 5-10 minutes) that removes targets older than a threshold would prevent unbounded growth while maintaining necessary data.",
+      "success_probability": "Medium",
+      "implementation_notes": "Implement a scheduled task in DiscoveryScheduler that periodically scans the registry and removes targets based on last-access time or creation timestamp. Add configuration for cleanup interval and retention period. Ensure thread-safe access to the registry during cleanup. Monitor registry size metrics to validate cleanup effectiveness."
+    }
+  ],
+  "llm_confidence_score_for_rca": 0.85,
+  "llm_confidence_score_for_solution": 0.9,
+  "confidence_summary": "High confidence (0.85) in the root cause analysis due to strong corroborating evidence from multiple signals. Application logs clearly show unbounded registry growth to 116,000+ entries. Prometheus metrics confirm 93.4% memory utilization. Pod events document repeated container failures with BackOff events. JFR data shows low heap usage (5.8%) but container at limit, indicating non-heap memory consumption by the registry. Kruize recommendations quantify the memory gap at +436 MiB. The only missing piece is an explicit OOMKilled event, but the pattern of BackOff restarts combined with high memory usage and unbounded growth strongly indicates memory exhaustion. Solution confidence is very high (0.9) because both immediate (increase limits) and long-term (bounded cache) solutions directly address the identified root cause with clear implementation paths.",
+  "llm_notes": "Analysis began with reviewing all available signals: pod status (Running but with restart history), Prometheus metrics (93.4% memory usage), application logs (unbounded registry growth), pod events (BackOff restarts), JFR analysis (low heap but high container memory), and Kruize recommendations (significant memory increase needed). The key insight came from correlating the application logs showing continuous target insertion (reaching 116,000+) with the memory metrics showing 93.4% utilization and the JFR data revealing only 5.8% heap usage. This discrepancy indicates the memory consumption is primarily in non-heap areas, likely native memory used by the registry data structures. The categorization as POSSIBLE_OOM_KILLED rather than OOM_KILLED is because there's no explicit OOMKilled event in the pod events, but the combination of high memory usage, unbounded growth, and repeated BackOff restarts strongly suggests OOM conditions. The JFR GC analysis showing DefNew collector with minimal pause times (3.29ms) rules out POSSIBLE_GC_PAUSE. The Kruize recommendations provided quantitative validation that the current 512 MiB limit is insufficient, recommending 948 MiB. Confidence scores reflect the strong evidence chain, with only the absence of an explicit OOMKilled event preventing a perfect 1.0 score. The solutions progress from immediate relief (increase limits) to fundamental fixes (bounded cache, cleanup jobs), all directly addressing the unbounded growth root cause."
+}

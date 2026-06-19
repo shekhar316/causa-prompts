@@ -1,0 +1,51 @@
+{
+  "issue_title": "Java application OOM crash due to unbounded target registry growth with Serial GC",
+  
+  "issue_description": "The pod heap-oom-prom-8554b846d7-v5hj2 crashed due to an out-of-memory condition. The application was continuously inserting targets into a registry, growing from 159,000 to 166,350 targets before running out of heap space. Memory usage reached 93% (478/512 MiB) at the time of alert, and the container entered a BackOff restart loop after the crash.",
+  
+  "technical_description": "The Java application experienced a fatal OutOfMemoryError in the heap space while executing the DiscoveryScheduler and ScrapeScheduler components. The application logs show continuous target insertion operations, with the registry size growing from 159,000 to 166,350 targets within approximately 3 minutes (06:09:01 to 06:09:04). At 06:09:04, the application aborted with 'java.lang.OutOfMemoryError: Java heap space'. JFR profiling data reveals the application was using Serial GC (DefNew for young generation, SerialOld for old generation) with parallelGCThreads=0, which is suboptimal for multi-threaded workloads. Multiple GC events show increasing pause times (82.4ms, 313ms, 597ms), indicating memory pressure. Large object allocations were detected, including a 99.3 MB byte array allocation. Prometheus metrics confirm memory usage at 93% of the 512 MiB limit. The pod entered BackOff state at 06:09:13, indicating Kubernetes attempted to restart the failed container.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The root cause is unbounded memory growth due to continuous insertion of targets into an in-memory registry without proper size limits or memory management. The application loaded 166,350 targets into memory, causing heap exhaustion. This was exacerbated by the use of Serial GC (single-threaded garbage collector) on what appears to be a multi-core system, leading to inefficient memory reclamation with long GC pause times (up to 597ms). The combination of rapid data accumulation, inadequate heap size (512 MiB limit), and inefficient GC configuration created a memory pressure scenario that culminated in OutOfMemoryError. The application's memory limit was insufficient for the workload, as evidenced by Kruize recommendations suggesting an increase to 806 MiB (+294 MiB).",
+  
+  "supporting_logs": [
+    "2026-06-18 06:09:01,405 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-9) Inserted 159000 targets. Current registry size=159000",
+    "2026-06-18 06:09:04,839 INFO  [ai.causa.scheduler.ScrapeScheduler] (executor-thread-11) Scrape started. targets=166324",
+    "2026-06-18 06:09:04,839 INFO  [ai.causa.scheduler.ScrapeScheduler] (executor-thread-12) Writer started. targets=166350",
+    "Aborting due to java.lang.OutOfMemoryError: Java heap space",
+    "#  fatal error: OutOfMemory encountered: Java heap space"
+  ],
+  
+  "evidences": [
+    "Memory usage at 93% capacity: 478/512 MiB (PROMETHEUS_METRICS)",
+    "CPU usage: 0.421/0.500 cores, indicating active processing (PROMETHEUS_METRICS)",
+    "Application aborted with 'java.lang.OutOfMemoryError: Java heap space' (APPLICATION_LOGS line 12)",
+    "Fatal JVM error: 'OutOfMemory encountered: Java heap space' (APPLICATION_LOGS lines 14-17)",
+    "Pod entered BackOff state at 06:09:13 UTC after container failure (POD_EVENTS line 7)",
+    "JFR shows Serial GC configuration: youngCollector='DefNew', oldCollector='SerialOld', parallelGCThreads=0 (JFR_DATA)",
+    "GC pause times increased significantly: 82.4ms → 313ms → 597ms, indicating memory pressure (JFR_DATA)",
+    "Large object allocation detected: 99.3 MB byte array allocation (JFR_DATA line 62)",
+    "Registry grew from 159,000 to 166,350 targets in ~3 minutes (APPLICATION_LOGS lines 2-11)",
+    "Kruize recommends memory increase from 512 MiB to 806 MiB (+294 MiB / +57%) (KRUIZE_RECOMMENDATIONS)",
+    "Kruize recommends memory requests increase from 256 MiB to 806 MiB (+550 MiB) (KRUIZE_RECOMMENDATIONS)"
+  ],
+  
+  "possible_solutions": [
+    "Increase memory limits to 806 MiB as recommended by Kruize performance analysis to accommodate the workload's actual memory requirements",
+    "Implement bounded data structures with maximum size limits for the target registry to prevent unbounded memory growth (e.g., LRU cache, circular buffer)",
+    "Switch from Serial GC to G1GC or ZGC for better performance on multi-core systems: add JVM flag '-XX:+UseG1GC' to improve GC efficiency and reduce pause times",
+    "Implement pagination or streaming for target processing instead of loading all 166K+ targets into memory simultaneously",
+    "Add memory monitoring and circuit breakers to gracefully handle memory pressure before OOM occurs (e.g., reject new targets when memory usage exceeds 80%)",
+    "Review and optimize the DiscoveryScheduler and ScrapeScheduler components to reduce memory footprint per target",
+    "Consider implementing target persistence to external storage (database, cache) rather than keeping all targets in-memory"
+  ],
+  
+  "token_usage": {
+    "total_tokens": 15420,
+    "prompt_tokens": 14200,
+    "completion_tokens": 1220
+  },
+  
+  "llm_notes": "All five signal types were available for analysis: PROMETHEUS_METRICS, APPLICATION_LOGS, POD_EVENTS, JFR_DATA, and KRUIZE_RECOMMENDATIONS. Anomaly categorized as POSSIBLE_OOM_KILLED rather than OOM_KILLED because while the application logs clearly show OutOfMemoryError and fatal JVM error, the POD_EVENTS do not contain an explicit 'OOMKilled' event or exit code 137. The BackOff event indicates container restart attempts but doesn't specify OOMKilled as the reason. Confidence level is HIGH (95%) based on strong evidence from application logs showing explicit OOM errors, memory metrics at 93% utilization, and JFR data showing memory pressure through increasing GC pause times. The Serial GC configuration is a contributing factor but not the primary root cause; the unbounded data growth is the main issue."
+}

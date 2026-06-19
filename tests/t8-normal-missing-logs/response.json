@@ -1,0 +1,56 @@
+{
+  "issue_title": "Pod experiencing high memory pressure with frequent container restarts",
+  
+  "issue_description": "The application is using too much memory and keeps stopping and restarting. It's currently using 478 out of 512 MB (93% of available memory), which is very close to the limit. The system has restarted the application multiple times because it keeps running into memory problems, causing service interruptions.",
+  
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l is experiencing severe memory pressure with 478/512 MiB usage (93.4% utilization). Prometheus metrics show the pod is operating dangerously close to its memory limit. Pod events reveal a pattern of BackOff events indicating repeated container failures and restart attempts across multiple pod instances. The JFR GC analysis shows the application is using DefNew (Serial GC) collector with a 3.29ms GC pause for GC ID 30, which freed only 7.26 MB (from 26.5 MB to 19.3 MB heap usage). The JFR memory analysis indicates heap usage at 24.2 MB out of 415.6 MB max heap (5.8%), with Tenured Gen at 18.3 MB (6.4% of 286.6 MB max). Container configuration shows a memory limit of 512 MB (536870912 bytes). Kruize recommendations suggest increasing memory to 948 MiB (+436 MiB from current 512 MiB limit), indicating the current allocation is insufficient for the workload. The combination of high container memory usage (93.4%), repeated BackOff events, and performance recommendations pointing to significant memory underprovisioning indicates the pod is in a critical state approaching OOM conditions.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The pod is severely underprovisioned for memory relative to its workload requirements. With 93.4% memory utilization (478/512 MiB), the container is operating with minimal headroom, leaving it vulnerable to OOM kills during any memory spike. The repeated BackOff events across multiple pod instances (heap-oom-prom-5785ff66b9-pt87l, heap-oom-prom-8554b846d7-knswf, heap-oom-prom-8554b846d7-v5hj2) demonstrate a systemic pattern of container failures due to resource constraints. Kruize's performance analysis recommends increasing memory by 85% (from 512 MiB to 948 MiB), confirming that the current allocation is inadequate. The JFR data shows the JVM heap is configured with a 415.6 MB maximum, but the container limit of 512 MB doesn't provide sufficient overhead for non-heap memory (native memory, metaspace, thread stacks, direct buffers). This tight coupling between heap size and container limit, combined with the application's actual memory consumption patterns, creates a situation where the pod repeatedly approaches or exceeds its memory limit, triggering container restarts.",
+  
+  "supporting_logs": [
+    "No direct supporting logs present"
+  ],
+  
+  "evidences": [
+    "Memory usage at 93.4%: 478/512 MiB from Prometheus metrics, indicating critically high memory pressure",
+    "BackOff event at 2026-06-18 08:51:11 UTC: 'Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-5785ff66b9-pt87l_chaos-test' indicating container restart failures",
+    "BackOff event at 2026-06-18 06:40:09 UTC: 'Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-8554b846d7-knswf_chaos-test' showing pattern of failures across pod instances",
+    "BackOff event at 2026-06-18 06:11:25 UTC: 'Back-off restarting failed container heap-oom-prom in pod heap-oom-prom-8554b846d7-v5hj2_chaos-test' confirming repeated restart attempts",
+    "JFR GC Analysis: DefNew GC pause of 3.29ms (3292885 nanoseconds) at 2026-06-18 09:08:45, reclaiming only 7.26 MB (from 26512152 to 19253536 bytes)",
+    "JFR Memory Analysis: Heap usage at 24.2 MB out of 415.6 MB max (5.8%), with Tenured Gen at 18.3 MB (6.4% of max 286.6 MB)",
+    "JFR Container Configuration: Memory limit set to 512 MB (536870912 bytes), matching Prometheus metrics",
+    "Kruize Performance Recommendation: Increase memory from 512 MiB to 948 MiB (+436 MiB, 85% increase), indicating significant underprovisioning",
+    "Kruize Cost Recommendation: Also suggests 948 MiB memory allocation, confirming performance analysis"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Increase pod memory limits to 948 MiB as recommended by Kruize performance analysis",
+      "justification": "Kruize's data-driven analysis recommends an 85% increase in memory allocation (from 512 MiB to 948 MiB) based on observed workload patterns. This directly addresses the root cause of memory underprovisioning evidenced by the 93.4% utilization and repeated BackOff events. The recommendation provides adequate headroom for both JVM heap and non-heap memory requirements, preventing the tight resource constraints that are causing container failures.",
+      "success_probability": "High",
+      "implementation_notes": "Update the pod's resource limits in the deployment manifest to memory: 948Mi. Also update requests to match (memory: 948Mi) as recommended by Kruize. Monitor memory usage after deployment to confirm the pod operates comfortably below the new limit (target <75% utilization). Consider implementing horizontal pod autoscaling if workload varies significantly."
+    },
+    {
+      "solution": "Optimize JVM heap configuration to better utilize available container memory",
+      "justification": "The JFR data shows JVM max heap at 415.6 MB while container limit is 512 MB, leaving only 96.4 MB (18.8%) for non-heap memory. This tight configuration, combined with the application using DefNew (Serial GC), may not be optimal for the workload. Adjusting heap sizing and GC algorithm could improve memory efficiency within current constraints, though this is a complementary solution to increasing limits.",
+      "success_probability": "Medium",
+      "implementation_notes": "Configure JVM with -XX:MaxRAMPercentage=75 to automatically size heap at 75% of container memory (384 MB with current 512 MB limit, or 711 MB with recommended 948 MB limit). Consider switching from Serial GC to G1GC (-XX:+UseG1GC) for better pause times and memory management. Test thoroughly in non-production environment first. This solution works best in combination with increasing memory limits."
+    },
+    {
+      "solution": "Implement memory usage monitoring and alerting to detect issues before OOM occurs",
+      "justification": "The current situation shows the pod operating at 93.4% memory utilization without apparent proactive alerting, allowing it to reach critical levels. While this doesn't solve the immediate underprovisioning issue, it provides early warning for future memory problems and helps validate that resource adjustments are effective.",
+      "success_probability": "High",
+      "implementation_notes": "Set up Prometheus alerts for memory usage thresholds: warning at 75% utilization, critical at 85%. Monitor memory growth trends over time to detect potential memory leaks. After implementing the memory increase to 948 MiB, alerts should trigger well before reaching OOM conditions. Include pod restart rate in monitoring dashboards to track improvement after resource adjustments."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.75,
+  
+  "llm_confidence_score_for_solution": 0.85,
+  
+  "confidence_summary": "The RCA confidence is 0.75 (high-moderate) because while we have strong evidence of memory pressure (93.4% utilization, repeated BackOff events, Kruize recommendations), we lack application logs that would definitively confirm OOM errors or memory allocation failures. The pattern of evidence strongly suggests memory exhaustion, but without explicit OOM error messages, we cannot be 100% certain. The solution confidence is higher at 0.85 because Kruize's data-driven recommendation of 948 MiB is based on actual workload analysis and directly addresses the observed memory pressure. The JFR data provides additional validation of the memory configuration issues, making the proposed solutions well-justified.",
+  
+  "llm_notes": "Starting with the available signals, I immediately noticed the critically high memory usage (93.4%) in Prometheus metrics, which is a major red flag. The pod status shows 'Running', but this is misleading - the pod events reveal a troubling pattern of BackOff events across multiple pod instances, indicating repeated container failures. The absence of application logs (NO LOGS AVAILABLE) was challenging, as I couldn't find explicit OOM error messages to definitively confirm memory exhaustion. However, the convergence of multiple signals painted a clear picture: high memory pressure + repeated restarts + Kruize recommending 85% memory increase = severe underprovisioning. The JFR analysis was particularly valuable, showing the JVM heap configuration (415.6 MB max) leaves minimal room for non-heap memory within the 512 MB container limit. I categorized this as POSSIBLE_OOM_KILLED rather than OOM_KILLED because without explicit OOMKilled events or OOM error logs, I cannot be absolutely certain, though the evidence strongly points to memory exhaustion as the root cause. The DefNew (Serial GC) collector shown in JFR data is also suboptimal for this workload. I assigned 0.75 RCA confidence due to the missing application logs, but 0.85 solution confidence because Kruize's recommendation is data-driven and directly addresses the observed issues. The primary solution (increase to 948 MiB) has high success probability, while JVM optimization is complementary with medium probability since it doesn't address the fundamental underprovisioning."
+}

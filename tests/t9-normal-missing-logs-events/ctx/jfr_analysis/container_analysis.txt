@@ -1,0 +1,125 @@
+{
+  "status": "RECENT_ARCHIVED_EXISTS",
+  "recording": {
+    "name": "heap-oom-prom-5785ff66b9-dfww8_heap-oom-prom-5785ff66b9-dfww8-mcp-autocreated_20260618T091345Z.jfr",
+    "jvmId": "k5bsNOz6Wsw6lUfPiREm_JRqLtuqTuD6_fifYhWnbAk=",
+    "archivedTime": 1781774026,
+    "size": 303937,
+    "downloadUrl": "/api/v4/download/azVic05PejZXc3c2bFVmUGlSRW1fSlJxTHR1cVR1RDZfZmlmWWhXbmJBaz0vaGVhcC1vb20tcHJvbS01Nzg1ZmY2NmI5LWRmd3c4X2hlYXAtb29tLXByb20tNTc4NWZmNjZiOS1kZnd3OC1tY3AtYXV0b2NyZWF0ZWRfMjAyNjA2MThUMDkxMzQ1Wi5qZnI",
+    "metadata": {
+      "labels": [
+        {
+          "key": "jvmId",
+          "value": "k5bsNOz6Wsw6lUfPiREm_JRqLtuqTuD6_fifYhWnbAk="
+        },
+        {
+          "key": "template.type",
+          "value": "TARGET"
+        },
+        {
+          "key": "template.name",
+          "value": "Continuous"
+        },
+        {
+          "key": "connectUrl",
+          "value": "https://10-129-2-54.cryostat-agent-8eee8912c315b329e29e86538092624e.chaos-test.svc:9977"
+        }
+      ]
+    }
+  },
+  "available_events": 183,
+  "matched_events": 5,
+  "events": {
+    "jdk.ContainerCPUUsage": {
+      "event": "jdk.ContainerCPUUsage",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "cpuTime",
+        "cpuUserTime",
+        "cpuSystemTime"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ContainerCPUThrottling": {
+      "event": "jdk.ContainerCPUThrottling",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "cpuElapsedSlices",
+        "cpuThrottledSlices",
+        "cpuThrottledTime"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ContainerMemoryUsage": {
+      "event": "jdk.ContainerMemoryUsage",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "memoryFailCount",
+        "memoryUsage",
+        "swapMemoryUsage"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ContainerIOUsage": {
+      "event": "jdk.ContainerIOUsage",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "serviceRequests",
+        "dataTransferred"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "jdk.ContainerConfiguration": {
+      "event": "jdk.ContainerConfiguration",
+      "columns": [
+        "startTime",
+        "duration",
+        "eventThread",
+        "stackTrace",
+        "containerType",
+        "cpuSlicePeriod",
+        "cpuQuota",
+        "cpuShares",
+        "effectiveCpuCount",
+        "memorySoftLimit",
+        "memoryLimit",
+        "swapMemoryLimit",
+        "hostTotalMemory"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "startTime": "2026-06-18 09:13:40",
+          "duration": "0",
+          "eventThread": "{cryostat-agent-worker-1, 30, cryostat-agent-worker-1, 34, main}",
+          "stackTrace": null,
+          "containerType": "cgroupv2",
+          "cpuSlicePeriod": "100000000",
+          "cpuQuota": "50000000",
+          "cpuShares": "1024",
+          "effectiveCpuCount": "1",
+          "memorySoftLimit": "0",
+          "memoryLimit": "536870912",
+          "swapMemoryLimit": "536870912",
+          "hostTotalMemory": "65993228288"
+        }
+      ]
+    }
+  }
+}

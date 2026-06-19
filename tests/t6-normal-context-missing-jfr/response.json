@@ -1,0 +1,59 @@
+{
+  "issue_title": "Application memory exhaustion due to unbounded registry growth",
+  
+  "issue_description": "The application ran out of memory because it kept adding targets to an internal registry without any limit. The registry grew from 95,000 to over 116,000 targets in just a few seconds, consuming all available memory. The pod is using 478 out of 512 MiB (93% memory usage), which is critically high and causing the application to crash and restart repeatedly.",
+  
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l is experiencing severe memory pressure with 478/512 MiB usage (93.4% utilization). Application logs show the DiscoveryScheduler continuously inserting targets into a registry, growing from 95,000 to 116,000+ targets within seconds (2026-06-18 09:17:08 to 09:17:12). This unbounded growth pattern indicates a memory leak where the registry accumulates objects without eviction or size limits. Pod events reveal multiple BackOff events indicating container crashes and restart attempts. The current memory limit of 512 MiB is insufficient for the workload, and Kruize recommends increasing memory to 948 MiB (+436 MiB increase). The absence of JFR profiling data limits deeper heap analysis, but the combination of high memory usage, unbounded registry growth, and crash-restart cycles strongly indicates memory exhaustion. The pod status shows 'Running' but this is misleading as it's in a crash loop with BackOff events.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The root cause is unbounded memory growth in the application's target registry managed by DiscoveryScheduler. The application continuously inserts targets (95,000 to 116,000+ in 4 seconds) without implementing size limits, eviction policies, or memory-aware throttling. With memory usage at 93.4% (478/512 MiB), the JVM heap is critically full, leaving insufficient headroom for normal operations. The BackOff events in pod history indicate the container has crashed multiple times due to memory exhaustion. While no explicit OOMKilled event or OutOfMemoryError log is present in the provided signals, the combination of extreme memory pressure, unbounded object accumulation, and crash-restart pattern strongly suggests OOM conditions. The 512 MiB memory limit is inadequate for this workload pattern, as evidenced by Kruize's recommendation to increase memory to 948 MiB.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 97000 targets. Current registry size=97000",
+    "2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Memory usage at 93.4%: 478 MiB used out of 512 MiB limit (PROMETHEUS_METRICS)",
+    "Registry growth rate: 21,000 targets added in 4 seconds (95k to 116k from 09:17:08 to 09:17:12) indicating ~5,250 targets/second insertion rate (APPLICATION_LOGS)",
+    "BackOff event at 2026-06-18 08:51:11 UTC: 'Back-off restarting failed container heap-oom-prom' indicating crash-restart cycle (POD_EVENTS)",
+    "Multiple historical BackOff events: 06:40:09, 06:11:25, 08:51:11 showing repeated container failures (POD_EVENTS)",
+    "Kruize recommends memory increase from 512 MiB to 948 MiB (+436 MiB, 85% increase) for both requests and limits (KRUIZE_RECOMMENDATIONS)",
+    "CPU usage is healthy at 14.2% (0.071/0.500 cores), ruling out CPU-related issues (PROMETHEUS_METRICS)",
+    "Pod status shows 'Running' but events reveal crash-restart pattern with BackOff warnings (POD_STATUS, POD_EVENTS)"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Increase memory limits to 948 MiB as recommended by Kruize performance analysis",
+      "justification": "Kruize's data-driven recommendation shows current 512 MiB limit is insufficient, recommending 948 MiB (+436 MiB increase). This addresses immediate memory pressure (93.4% usage) and provides headroom for registry growth. The recommendation is based on actual workload patterns and resource utilization metrics.",
+      "success_probability": "High",
+      "implementation_notes": "Update pod resource limits to memory: 948Mi in deployment spec. Monitor memory usage post-deployment to ensure it stays below 80%. This is a short-term fix that buys time for implementing proper registry size controls."
+    },
+    {
+      "solution": "Implement registry size limits and eviction policy in DiscoveryScheduler",
+      "justification": "Application logs show unbounded registry growth (95k to 116k+ targets in 4 seconds). Without size limits, the registry will eventually exhaust any memory allocation. Implementing a maximum size (e.g., 50,000 targets) with LRU eviction prevents uncontrolled growth and ensures predictable memory usage.",
+      "success_probability": "High",
+      "implementation_notes": "Add maxRegistrySize configuration parameter. Implement eviction logic (LRU or time-based) when limit is reached. Add metrics to track registry size and evictions. This is the proper long-term fix addressing the root cause."
+    },
+    {
+      "solution": "Add memory pressure monitoring and circuit breaker to pause target insertion when memory exceeds 80%",
+      "justification": "Current implementation inserts targets continuously without checking available memory. A circuit breaker that monitors JVM heap usage and pauses insertions at 80% threshold prevents OOM crashes while allowing the application to continue serving existing targets.",
+      "success_probability": "Medium",
+      "implementation_notes": "Implement MemoryPressureMonitor that checks Runtime.getRuntime().freeMemory(). Pause DiscoveryScheduler insertions when free memory drops below 20%. Resume when memory recovers above 30%. Add alerting for circuit breaker activations."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.75,
+  
+  "llm_confidence_score_for_solution": 0.8,
+  
+  "confidence_summary": "RCA confidence is 0.75 (high-moderate) because multiple signals strongly corroborate memory exhaustion: 93.4% memory usage, unbounded registry growth at 5,250 targets/second, and BackOff crash-restart events. However, the absence of explicit OOMKilled events or OutOfMemoryError logs prevents definitive confirmation, and missing JFR data limits heap-level analysis. Solution confidence is 0.8 (high) because Kruize's data-driven memory recommendation directly addresses the immediate pressure, and implementing registry size limits targets the root cause of unbounded growth. The evidence chain is strong but not complete due to missing crash logs and JFR profiling data.",
+  
+  "llm_notes": "Initial signal review revealed a concerning pattern: pod shows 'Running' status but events tell a different story with multiple BackOff crashes. Memory usage at 93.4% immediately flagged POSSIBLE_OOM_KILLED territory. Application logs provided the smoking gun - DiscoveryScheduler inserting 21,000 targets in 4 seconds with no apparent size limit. This is classic unbounded growth leading to memory exhaustion. The absence of explicit OOMKilled events or OutOfMemoryError logs created some ambiguity - perhaps crashes occur before JVM can log OOM, or logs are truncated. JFR data would have been invaluable for confirming heap exhaustion patterns, GC thrashing, and allocation hotspots, but it's unavailable. Kruize recommendations strongly support the diagnosis, showing 85% memory increase needed. I considered POSSIBLE_GC_PAUSE but ruled it out - the issue is clearly capacity (too many objects) not GC efficiency. Confidence scores reflect strong circumstantial evidence without definitive proof. The solution set addresses both immediate relief (memory increase) and long-term fix (registry limits), with circuit breaker as defense-in-depth."
+}

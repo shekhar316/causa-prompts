@@ -1,0 +1,62 @@
+{
+  "issue_title": "Application ran out of memory due to unbounded registry growth",
+  
+  "issue_description": "The application stopped working because it kept adding more and more data to its internal storage without any limits. It was continuously inserting targets into a registry that grew from 95,000 to over 116,000 entries in just a few seconds. Eventually, the application ran out of available memory and had to restart multiple times. The memory usage reached 93% of the available limit (478 out of 512 MiB) before the system had to take action.",
+  
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l experienced severe memory pressure leading to container restarts due to unbounded registry growth. Application logs show the DiscoveryScheduler continuously inserting targets into an in-memory registry, growing from 95,000 to 116,000+ entries within seconds (09:17:08 to 09:17:12). Prometheus metrics captured memory usage at 478/512 MiB (93.4% utilization), indicating critical memory pressure. JFR analysis reveals the JVM is using DefNew (Serial Young GC) collector with a 3.29ms GC pause and heap usage of 24.2 MiB out of 396 MiB max heap (415 MiB total). The Tenured Generation shows 18.27 MiB used out of 273 MiB max, while Eden Space consumed 4.97 MiB. Container configuration shows a 512 MiB memory limit (memoryLimit: 536870912 bytes). Pod events indicate multiple BackOff events and container restarts across different pod instances. Kruize recommendations suggest increasing memory limits to 948 MiB (+436 MiB delta), confirming the current allocation is insufficient for the workload's memory requirements.",
+  
+  "anomaly_type": "POSSIBLE_OOM_KILLED",
+  
+  "root_cause": "The root cause is unbounded memory growth from continuous target insertion into an in-memory registry without size limits or eviction policies. The application's DiscoveryScheduler component rapidly accumulated over 116,000 targets in memory within seconds, causing memory consumption to reach 93.4% of the container's 512 MiB limit. This growth pattern, combined with concurrent ScrapeScheduler and Writer operations processing 98,000+ targets, created sustained memory pressure. The JVM heap configuration (max 396 MiB) is constrained by the container limit, leaving insufficient headroom for the application's data accumulation pattern. While no explicit OOMKilled event is present in the provided pod events, the BackOff restart pattern combined with extreme memory pressure (93.4% utilization) and unbounded registry growth strongly indicates memory exhaustion as the failure trigger. The DefNew garbage collector's 3.29ms pause suggests GC is functioning but cannot reclaim memory from the continuously growing registry.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:08,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 96000 targets. Current registry size=96000",
+    "2026-06-18 09:17:09,006 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 99000 targets. Current registry size=99000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Memory usage at 478/512 MiB (93.4% utilization) from Prometheus metrics, indicating critical memory pressure",
+    "Registry growth from 95,000 to 116,000+ targets in 4 seconds (09:17:08 to 09:17:12) from application logs",
+    "BackOff event at 2026-06-18 08:51:11 UTC indicating container restart failures",
+    "Multiple BackOff events across different pod instances (pt87l, knswf, v5hj2) showing recurring failure pattern",
+    "JFR GC Analysis: DefNew collector with 3.29ms pause (gcId 30), heap usage 26.5 MiB before GC, 19.25 MiB after GC",
+    "JFR Memory Analysis: Tenured Gen at 18.27 MiB used out of 273 MiB max (6.4% utilization), Eden Space at 4.97 MiB",
+    "JFR Container Configuration: memoryLimit set to 536870912 bytes (512 MiB), effectiveCpuCount: 1",
+    "Kruize recommendation: Increase memory limit to 948 MiB (+436 MiB delta from current 512 MiB)",
+    "JFR heap max capacity: 415629312 bytes (396 MiB), significantly constrained by container limit",
+    "Concurrent operations: ScrapeScheduler processing 98,050 targets and Writer handling 98,286 targets during registry growth"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Increase container memory limit to 948 MiB as recommended by Kruize performance analysis",
+      "justification": "Kruize analysis identified a 436 MiB memory deficit based on actual workload patterns. Current 512 MiB limit constrains JVM heap to 396 MiB, insufficient for registry holding 116,000+ targets plus concurrent scraping operations. The 93.4% memory utilization at time of alert confirms the limit is too restrictive. Increasing to 948 MiB provides adequate headroom for the observed data accumulation pattern.",
+      "success_probability": "High",
+      "implementation_notes": "Update pod resource limits in deployment manifest: spec.containers[].resources.limits.memory: 948Mi. Also update requests to match. Monitor memory usage post-deployment to verify 948 MiB provides sufficient buffer. Consider setting requests slightly lower (e.g., 800Mi) if cluster resources are constrained."
+    },
+    {
+      "solution": "Implement registry size limits with LRU eviction policy to cap maximum target count",
+      "justification": "Application logs show unbounded registry growth (95K to 116K+ targets in 4 seconds) without any size constraints. This growth pattern will eventually exhaust memory regardless of limit increases. Implementing a maximum registry size (e.g., 50,000 targets) with least-recently-used eviction prevents unbounded memory consumption and makes memory usage predictable.",
+      "success_probability": "High",
+      "implementation_notes": "Modify DiscoveryScheduler to use a bounded cache implementation (e.g., Caffeine, Guava Cache) with maximum size configuration. Set eviction policy to LRU or time-based expiration. Add metrics to track evictions and registry size. Consider making max size configurable via environment variable for tuning."
+    },
+    {
+      "solution": "Optimize target storage by implementing external persistence or compression for inactive targets",
+      "justification": "With 116,000+ targets in memory, each target object's memory footprint directly impacts total consumption. Moving inactive or infrequently accessed targets to external storage (Redis, database) or compressing them in memory reduces heap pressure. JFR shows Tenured Gen only at 6.4% utilization, suggesting objects are short-lived; persistence can handle long-term storage more efficiently.",
+      "success_probability": "Medium",
+      "implementation_notes": "Implement tiered storage: keep recently active targets (last 5 minutes) in memory, persist older targets to Redis or PostgreSQL. Add lazy loading mechanism to retrieve persisted targets on demand. Alternatively, use object compression for targets not accessed recently. Requires architectural changes and testing to ensure performance impact is acceptable."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.75,
+  
+  "llm_confidence_score_for_solution": 0.85,
+  
+  "confidence_summary": "RCA confidence is 0.75 (high-moderate) because multiple signals strongly corroborate memory pressure and unbounded growth: 93.4% memory utilization, rapid registry growth in logs, BackOff restart events, and Kruize recommendations confirming insufficient memory. However, no explicit OOMKilled event or OutOfMemoryError is present in the provided signals, preventing definitive confirmation of OOM termination. Solution confidence is 0.85 (high) because the evidence chain is clear: Kruize provides data-driven memory recommendations, logs show the exact growth pattern requiring mitigation, and JFR confirms container constraints. The proposed solutions directly address both immediate (increase limits) and long-term (bound registry size) causes with strong justification from the evidence.",
+  
+  "llm_notes": "Upon analyzing the signals, I immediately noticed the pod status shows 'Running' but Prometheus metrics revealed critical memory pressure at 93.4% utilization (478/512 MiB). The application logs were particularly revealing, showing a clear unbounded growth pattern in the DiscoveryScheduler registry from 95K to 116K+ targets in just 4 seconds. This rapid accumulation, combined with concurrent scraping operations, created a perfect storm for memory exhaustion. The pod events showed multiple BackOff restart patterns across different pod instances, confirming recurring failures. JFR data provided crucial technical details: DefNew GC with reasonable 3.29ms pauses (not a GC problem), heap constrained to 396 MiB by the 512 MiB container limit, and Tenured Gen at only 6.4% showing the issue isn't old generation accumulation. The absence of an explicit OOMKilled event was notable, but the combination of 93.4% memory usage, BackOff restarts, and unbounded growth made POSSIBLE_OOM_KILLED the appropriate categorization rather than HEALTHY. Kruize recommendations provided the smoking gun: a 436 MiB deficit calculation based on actual workload patterns. I assigned 0.75 RCA confidence because while the evidence chain is strong, the missing OOMKilled event prevents absolute certainty. Solution confidence is higher at 0.85 because the fixes are well-justified by the data: immediate relief via memory increase (Kruize-backed) and long-term prevention via bounded registry (addresses root cause). The analysis was straightforward once I connected the dots between rapid registry growth, memory constraints, and restart patterns."
+}

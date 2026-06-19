@@ -1,0 +1,59 @@
+{
+  "issue_title": "Application running out of memory due to unbounded registry growth",
+  
+  "issue_description": "The application ran out of memory because it kept adding more and more items to its internal storage without any limits. The registry grew from 95,000 to over 116,000 targets in just a few seconds, using up 93% of available memory (478 out of 512 MB). The system was also experiencing slow garbage collection pauses of over 3 milliseconds, which made the problem worse.",
+  
+  "technical_description": "The pod heap-oom-prom-5785ff66b9-pt87l is experiencing severe memory pressure with 93.4% memory utilization (478/512 MiB). Application logs show unbounded registry growth from the DiscoveryScheduler, with the registry size increasing from 95,000 to 116,000 targets within seconds (2026-06-18 09:17:08 to 09:17:12). JFR analysis reveals the JVM is using Serial GC (DefNew collector) which is suboptimal for this workload. GC event 30 shows a 3.29ms pause time with heap usage at 26.5 MB before GC and 19.2 MB after, indicating active memory pressure. The Tenured Generation is at 18.27 MB used out of 20.35 MB committed (89.8% utilization), approaching capacity. Container configuration shows a 512 MB memory limit (536870912 bytes) with effective CPU count of 1. Kruize recommendations suggest increasing memory to 948 MiB (+436 MiB delta), confirming the current allocation is insufficient. The pod status shows Running state, but this masks the underlying memory exhaustion issue. No OOMKilled events are present yet, but the trajectory indicates imminent OOM if the registry growth continues unchecked.",
+  
+  "anomaly_type": "POSSIBLE_GC_PAUSE",
+  
+  "root_cause": "The application is experiencing memory pressure due to unbounded growth of an in-memory target registry managed by the DiscoveryScheduler component. The logs show continuous insertion of targets without any apparent eviction or size limiting mechanism, causing the registry to grow from 95,000 to 116,000+ entries in approximately 4 seconds. This rapid accumulation is consuming available heap space, pushing memory utilization to 93.4%. The situation is exacerbated by the use of Serial GC (DefNew), which is inefficient for this workload and causes GC pauses of 3.29ms. The Tenured Generation is nearly full at 89.8% capacity, indicating that long-lived objects (the registry entries) are accumulating faster than they can be collected. With only 512 MiB allocated and the workload requiring significantly more memory (Kruize recommends 948 MiB), the application is operating in a constrained environment that cannot sustain the current data growth rate.",
+  
+  "supporting_logs": [
+    "2026-06-18 09:17:08,004 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 95000 targets. Current registry size=95000",
+    "2026-06-18 09:17:09,007 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 100000 targets. Current registry size=100000",
+    "2026-06-18 09:17:10,024 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-1) Inserted 108000 targets. Current registry size=108000",
+    "2026-06-18 09:17:12,005 INFO  [ai.causa.scheduler.DiscoveryScheduler] (executor-thread-3) Inserted 116000 targets. Current registry size=116000"
+  ],
+  
+  "evidences": [
+    "Memory utilization at 93.4%: 478 MiB used out of 512 MiB limit (PROMETHEUS_METRICS)",
+    "Unbounded registry growth: 95,000 to 116,000 targets in 4 seconds, 21,000 target increase (APPLICATION_LOGS)",
+    "JFR GC Analysis: DefNew (Serial GC) pause of 3.29ms for GC event 30, heap 26.5 MB before GC, 19.2 MB after (GC_ANALYSIS_CRYOSTAT)",
+    "JFR Memory Analysis: Tenured Gen at 18.27 MB used / 20.35 MB committed (89.8% utilization), approaching capacity (MEMORY_ANALYSIS_CRYOSTAT)",
+    "JFR Memory Analysis: Eden Space at 4.97 MB used / 8.26 MB committed (60.2% utilization) (MEMORY_ANALYSIS_CRYOSTAT)",
+    "Container configuration: 512 MB memory limit (536870912 bytes), effective CPU count of 1 (CONTAINER_ANALYSIS)",
+    "Kruize recommendation: Increase memory to 948 MiB (+436 MiB delta from current 512 MiB) (KRUIZE_RECOMMENDATIONS)",
+    "Pod status: Running (but masking underlying memory pressure) (POD_STATUS)",
+    "No OOMKilled events present yet, but trajectory indicates imminent OOM (POD_EVENTS)"
+  ],
+  
+  "possible_solutions": [
+    {
+      "solution": "Implement registry size limits with LRU eviction policy in DiscoveryScheduler",
+      "justification": "The root cause is unbounded registry growth from 95,000 to 116,000+ targets without any size limiting mechanism. Application logs show continuous insertions with no evictions. Implementing a maximum size limit (e.g., 50,000-75,000 targets) with Least Recently Used (LRU) eviction will prevent memory exhaustion by removing stale entries. This addresses the core issue of uncontrolled data accumulation that is consuming 93.4% of available memory.",
+      "success_probability": "High",
+      "implementation_notes": "Add a bounded cache implementation (e.g., Caffeine, Guava Cache) with maximum size configuration. Set eviction policy to LRU or time-based expiration. Monitor registry size metrics post-deployment. Consider making the limit configurable via environment variable for tuning."
+    },
+    {
+      "solution": "Increase memory limit to 948 MiB and switch to G1GC garbage collector",
+      "justification": "Kruize performance recommendations indicate the current 512 MiB allocation is insufficient, recommending 948 MiB (+436 MiB increase). JFR analysis shows Serial GC (DefNew) is being used, which is suboptimal for this workload and causes 3.29ms pauses. G1GC is better suited for larger heaps and provides more predictable pause times. The Tenured Generation at 89.8% capacity confirms inadequate memory allocation. This solution provides immediate relief while the registry size limiting is implemented.",
+      "success_probability": "High",
+      "implementation_notes": "Update pod resource limits to memory: 948Mi. Add JVM flags: -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:InitiatingHeapOccupancyPercent=45. Monitor GC metrics (pause times, frequency) and memory utilization after deployment. This is a temporary measure; still implement registry size limits for long-term stability."
+    },
+    {
+      "solution": "Implement periodic registry cleanup and target expiration mechanism",
+      "justification": "The registry growth pattern suggests targets are being added continuously without removal. Implementing time-based expiration (e.g., remove targets not accessed in 5 minutes) or periodic cleanup jobs will prevent indefinite accumulation. This complements size-based limits by ensuring stale data is removed proactively, reducing memory pressure over time.",
+      "success_probability": "Medium",
+      "implementation_notes": "Add timestamp tracking for each registry entry. Implement scheduled cleanup task (e.g., every 60 seconds) to remove entries older than threshold. Consider adding metrics for expired entries and cleanup duration. Ensure cleanup is thread-safe and doesn't block main operations. Test cleanup performance impact under load."
+    }
+  ],
+  
+  "llm_confidence_score_for_rca": 0.85,
+  
+  "llm_confidence_score_for_solution": 0.85,
+  
+  "confidence_summary": "High confidence (0.85) in both RCA and solutions due to strong corroborating evidence across multiple signals. Application logs clearly show unbounded registry growth (95K to 116K targets in 4 seconds), Prometheus metrics confirm critical memory pressure (93.4% utilization), JFR data reveals GC inefficiency (Serial GC with 3.29ms pauses) and near-full Tenured Generation (89.8%), and Kruize recommendations validate insufficient memory allocation (+436 MiB needed). The causal chain is clear: unbounded data structure growth + inadequate memory + inefficient GC = memory pressure. Confidence is not 1.0 because: (1) no explicit OOMKilled event yet (still in pressure phase), (2) cannot definitively confirm if registry has any size limits in code without source access, (3) missing some JFR events (CPU usage, memory usage events show 0 rows). However, the available evidence strongly supports the diagnosis and proposed solutions.",
+  
+  "llm_notes": "Upon analyzing the signals, I immediately noticed the pod is Running but with 93.4% memory utilization, which is a red flag. The application logs were the smoking gun - showing rapid, continuous registry growth from 95,000 to 116,000 targets in just 4 seconds with no signs of eviction or cleanup. This pattern screams 'unbounded data structure.' The JFR data added crucial technical depth: Serial GC (DefNew) is being used, which is terrible for this workload, and the Tenured Generation is at 89.8% capacity, confirming long-lived objects are accumulating. The 3.29ms GC pause, while not extreme, indicates GC pressure. Kruize's recommendation for 948 MiB (+436 MiB) validated that the current allocation is insufficient. I categorized this as POSSIBLE_GC_PAUSE rather than POSSIBLE_OOM_KILLED because: (1) no OOMKilled event exists yet, (2) the primary issue is GC inefficiency combined with memory pressure, not yet a full OOM. The pod is still running, just under severe stress. The confidence scores are 0.85 because the evidence chain is very strong across multiple independent signals (logs, metrics, JFR, recommendations), but I'm slightly hedging because: (a) no actual OOM event has occurred yet, (b) I can't see the source code to confirm there are truly no size limits, (c) some JFR container events are empty. The solutions are prioritized by impact: (1) fix the root cause with size limits, (2) provide immediate relief with more memory and better GC, (3) add proactive cleanup as defense-in-depth. All three solutions are justified by specific evidence from the signals."
+}
