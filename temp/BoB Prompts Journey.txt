@@ -17,7 +17,6 @@ Context:
   - collected signals are available in /signals folder.
 
  
-
 Instructions: 
 
   - Do tasks in the following order 
